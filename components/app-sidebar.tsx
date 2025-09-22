@@ -19,6 +19,11 @@ import {
   IconSearch,
   IconSettings,
   IconUsers,
+  IconTrendingUp,
+  IconTrendingDown,
+  IconPigMoney,
+  IconBuildingBank,
+  IconCategory,
 } from "@tabler/icons-react"
 
 import { NavDocuments } from "@/components/nav-documents"
@@ -39,28 +44,38 @@ const staticData = {
   navMain: [
     {
       title: "Dashboard",
-      url: "#",
+      url: "/dashboard",
       icon: IconDashboard,
     },
     {
-      title: "Lifecycle",
-      url: "#",
-      icon: IconListDetails,
+      title: "Income",
+      url: "/dashboard/income",
+      icon: IconTrendingUp,
     },
     {
-      title: "Analytics",
-      url: "#",
-      icon: IconChartBar,
+      title: "Expenses",
+      url: "/dashboard/expense",
+      icon: IconTrendingDown,
     },
     {
-      title: "Projects",
-      url: "#",
-      icon: IconFolder,
+      title: "Assets",
+      url: "/dashboard/asset",
+      icon: IconBuildingBank,
     },
     {
-      title: "Team",
-      url: "#",
-      icon: IconUsers,
+      title: "Investments",
+      url: "/dashboard/investment",
+      icon: IconPigMoney,
+    },
+    {
+      title: "Reports",
+      url: "/dashboard/reports",
+      icon: IconReport,
+    },
+    {
+      title: "Categories",
+      url: "/dashboard/categories",
+      icon: IconCategory,
     },
   ],
   navClouds: [

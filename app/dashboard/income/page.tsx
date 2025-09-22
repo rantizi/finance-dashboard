@@ -1,0 +1,387 @@
+"use client"
+
+import { useState, useEffect } from "react"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { IconPlus, IconEdit, IconTrash, IconCalendar, IconCurrencyDollar, IconFileInvoice, IconCategory, IconSearch, IconFilter, IconDownload } from "@tabler/icons-react"
+import { format } from "date-fns"
+import { formatCurrency } from "@/lib/finance"
+import { exportToCSV } from "@/lib/export"
+
+interface Income {
+  id: number
+  date: string
+  amount: number
+  source: string
+  categoryId: number
+  description: string
+  invoiceNumber: string
+}
+
+interface IncomeCategory {
+  id: number
+  name: string
+}
+
+export default function IncomeManagement() {
+  const [incomes, setIncomes] = useState<Income[]>([])
+  const [categories, setCategories] = useState<IncomeCategory[]>([])
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [currentIncome, setCurrentIncome] = useState<Income | null>(null)
+  const [searchTerm, setSearchTerm] = useState("")
+  const [filterCategory, setFilterCategory] = useState<string>("all")
+  const [loading, setLoading] = useState(true)
+  
+  // Form state
+  const [date, setDate] = useState("")
+  const [amount, setAmount] = useState("")
+  const [source, setSource] = useState("")
+  const [categoryId, setCategoryId] = useState("")
+  const [description, setDescription] = useState("")
+  const [invoiceNumber, setInvoiceNumber] = useState("")
+
+  // Load data
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        // In a real app, this would come from API calls
+        // Mock data for demonstration
+        const mockIncomes: Income[] = [
+          { id: 1, date: "2023-06-15", amount: 2500, source: "Client A", categoryId: 1, description: "Website development", invoiceNumber: "INV-001" },
+          { id: 2, date: "2023-06-10", amount: 1500, source: "Client B", categoryId: 1, description: "Consulting services", invoiceNumber: "INV-002" },
+          { id: 3, date: "2023-06-05", amount: 3000, source: "Product Sales", categoryId: 2, description: "Monthly subscription revenue", invoiceNumber: "INV-003" },
+        ]
+        
+        const mockCategories: IncomeCategory[] = [
+          { id: 1, name: "Service Revenue" },
+          { id: 2, name: "Product Sales" },
+          { id: 3, name: "Investment Income" },
+        ]
+        
+        setIncomes(mockIncomes)
+        setCategories(mockCategories)
+      } catch (error) {
+        console.error("Error fetching income data:", error)
+      } finally {
+        setLoading(false)
+      }
+    }
+    
+    fetchData()
+  }, [])
+
+  const filteredIncomes = incomes.filter(income => {
+    const matchesSearch = income.source.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                          income.description.toLowerCase().includes(searchTerm.toLowerCase())
+    const matchesCategory = filterCategory === "all" || income.categoryId === parseInt(filterCategory)
+    return matchesSearch && matchesCategory
+  })
+
+  const resetForm = () => {
+    setDate("")
+    setAmount("")
+    setSource("")
+    setCategoryId("")
+    setDescription("")
+    setInvoiceNumber("")
+    setCurrentIncome(null)
+  }
+
+  const handleOpenDialog = (income?: Income) => {
+    if (income) {
+      setCurrentIncome(income)
+      setDate(income.date)
+      setAmount(income.amount.toString())
+      setSource(income.source)
+      setCategoryId(income.categoryId.toString())
+      setDescription(income.description)
+      setInvoiceNumber(income.invoiceNumber)
+    } else {
+      resetForm()
+    }
+    setIsDialogOpen(true)
+  }
+
+  const handleCloseDialog = () => {
+    setIsDialogOpen(false)
+    resetForm()
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    
+    try {
+      if (currentIncome) {
+        // Update existing income
+        setIncomes(incomes.map(income => 
+          income.id === currentIncome.id ? { 
+            ...income, 
+            date, 
+            amount: parseFloat(amount), 
+            source, 
+            categoryId: parseInt(categoryId), 
+            description, 
+            invoiceNumber 
+          } : income
+        ))
+      } else {
+        // Create new income
+        const newIncome: Income = {
+          id: incomes.length + 1,
+          date,
+          amount: parseFloat(amount),
+          source,
+          categoryId: parseInt(categoryId),
+          description,
+          invoiceNumber
+        }
+        setIncomes([...incomes, newIncome])
+      }
+      
+      handleCloseDialog()
+    } catch (error) {
+      console.error("Error saving income:", error)
+    }
+  }
+
+  const handleDelete = (id: number) => {
+    setIncomes(incomes.filter(income => income.id !== id))
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto"></div>
+          <p className="mt-2 text-muted-foreground">Loading income records...</p>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">Income Management</h2>
+          <p className="text-muted-foreground">
+            Track and manage all company revenue sources
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => exportToCSV(filteredIncomes, "income_records")}>
+            <IconDownload className="mr-2 h-4 w-4" />
+            Export CSV
+          </Button>
+          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+            <DialogTrigger asChild>
+              <Button onClick={() => handleOpenDialog()}>
+                <IconPlus className="mr-2 h-4 w-4" />
+                Add Income
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[425px]">
+              <DialogHeader>
+                <DialogTitle>{currentIncome ? "Edit Income" : "Add Income"}</DialogTitle>
+                <DialogDescription>
+                  {currentIncome ? "Edit the income details below" : "Enter the details for the new income entry"}
+                </DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handleSubmit}>
+                <div className="grid gap-4 py-4">
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="date" className="text-right">
+                      Date
+                    </Label>
+                    <div className="col-span-3 relative">
+                      <Input
+                        id="date"
+                        type="date"
+                        value={date}
+                        onChange={(e) => setDate(e.target.value)}
+                        className="pl-10"
+                        required
+                      />
+                      <IconCalendar className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="amount" className="text-right">
+                      Amount
+                    </Label>
+                    <div className="col-span-3 relative">
+                      <Input
+                        id="amount"
+                        type="number"
+                        step="0.01"
+                        value={amount}
+                        onChange={(e) => setAmount(e.target.value)}
+                        className="pl-10"
+                        required
+                      />
+                      <IconCurrencyDollar className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="source" className="text-right">
+                      Source
+                    </Label>
+                    <Input
+                      id="source"
+                      value={source}
+                      onChange={(e) => setSource(e.target.value)}
+                      className="col-span-3"
+                      required
+                    />
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="category" className="text-right">
+                      Category
+                    </Label>
+                    <Select value={categoryId} onValueChange={setCategoryId} required>
+                      <SelectTrigger className="col-span-3">
+                        <SelectValue placeholder="Select category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {categories.map(category => (
+                          <SelectItem key={category.id} value={category.id.toString()}>
+                            {category.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="description" className="text-right">
+                      Description
+                    </Label>
+                    <Input
+                      id="description"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      className="col-span-3"
+                    />
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="invoice" className="text-right">
+                      Invoice #
+                    </Label>
+                    <div className="col-span-3 relative">
+                      <Input
+                        id="invoice"
+                        value={invoiceNumber}
+                        onChange={(e) => setInvoiceNumber(e.target.value)}
+                        className="pl-10"
+                      />
+                      <IconFileInvoice className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    </div>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button type="submit">{currentIncome ? "Update" : "Add"} Income</Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </div>
+      
+      <div className="flex flex-col gap-4 md:flex-row">
+        <div className="flex flex-1 items-center gap-2">
+          <div className="relative w-full">
+            <IconSearch className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search income..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-10"
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <IconFilter className="h-4 w-4 text-muted-foreground" />
+          <Select value={filterCategory} onValueChange={setFilterCategory}>
+            <SelectTrigger className="w-[180px]">
+              <SelectValue placeholder="Filter by category" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Categories</SelectItem>
+              {categories.map(category => (
+                <SelectItem key={category.id} value={category.id.toString()}>
+                  {category.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      
+      <Card>
+        <CardHeader>
+          <CardTitle>Income Records</CardTitle>
+          <CardDescription>
+            A list of all income entries for your company
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>Source</TableHead>
+                <TableHead>Category</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+                <TableHead>Invoice #</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredIncomes.map((income) => {
+                const category = categories.find(c => c.id === income.categoryId)
+                return (
+                  <TableRow key={income.id}>
+                    <TableCell>{format(new Date(income.date), "MMM dd, yyyy")}</TableCell>
+                    <TableCell>{income.source}</TableCell>
+                    <TableCell>{category?.name || "Uncategorized"}</TableCell>
+                    <TableCell className="text-right font-medium">{formatCurrency(income.amount)}</TableCell>
+                    <TableCell>{income.invoiceNumber}</TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleOpenDialog(income)}
+                        >
+                          <IconEdit className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDelete(income.id)}
+                        >
+                          <IconTrash className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+              {filteredIncomes.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center text-muted-foreground">
+                    No income records found
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

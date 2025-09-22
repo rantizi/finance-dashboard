@@ -1,4 +1,5 @@
 import { cookies } from "next/headers"
+import Link from "next/link"
 
 import {
   SidebarInset,
@@ -6,6 +7,14 @@ import {
 } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
 import { SiteHeader } from "@/components/site-header"
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
 
 import "@/app/dashboard/theme.css"
 
@@ -29,7 +38,9 @@ export default async function DashboardLayout({
       <AppSidebar variant="inset" />
       <SidebarInset>
         <SiteHeader />
-        <div className="flex flex-1 flex-col">{children}</div>
+        <div className="flex flex-1 flex-col p-4">
+          {children}
+        </div>
       </SidebarInset>
     </SidebarProvider>
   )

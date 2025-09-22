@@ -1,0 +1,415 @@
+"use client"
+
+import { useState, useEffect } from "react"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { IconPlus, IconEdit, IconTrash, IconCalendar, IconCurrencyDollar, IconCategory, IconSearch, IconFilter, IconDownload, IconBuildingBank } from "@tabler/icons-react"
+import { format } from "date-fns"
+import { formatCurrency } from "@/lib/finance"
+import { exportToCSV } from "@/lib/export"
+
+interface Asset {
+  id: number
+  name: string
+  description: string
+  categoryId: number
+  purchaseDate: string
+  purchaseCost: number
+  currentValue: number
+  depreciationRate: number
+}
+
+interface AssetCategory {
+  id: number
+  name: string
+}
+
+export default function AssetManagement() {
+  const [assets, setAssets] = useState<Asset[]>([])
+  const [categories, setCategories] = useState<AssetCategory[]>([])
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [currentAsset, setCurrentAsset] = useState<Asset | null>(null)
+  const [searchTerm, setSearchTerm] = useState("")
+  const [filterCategory, setFilterCategory] = useState<string>("all")
+  const [loading, setLoading] = useState(true)
+  
+  // Form state
+  const [name, setName] = useState("")
+  const [description, setDescription] = useState("")
+  const [categoryId, setCategoryId] = useState("")
+  const [purchaseDate, setPurchaseDate] = useState("")
+  const [purchaseCost, setPurchaseCost] = useState("")
+  const [currentValue, setCurrentValue] = useState("")
+  const [depreciationRate, setDepreciationRate] = useState("")
+
+  // Load data
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        // In a real app, this would come from API calls
+        // Mock data for demonstration
+        const mockAssets: Asset[] = [
+          { id: 1, name: "Company Laptop", description: "MacBook Pro for development", categoryId: 1, purchaseDate: "2023-01-15", purchaseCost: 2500, currentValue: 2200, depreciationRate: 12 },
+          { id: 2, name: "Office Desk", description: "Standing desk for office", categoryId: 2, purchaseDate: "2022-11-10", purchaseCost: 800, currentValue: 650, depreciationRate: 10 },
+          { id: 3, name: "Company Vehicle", description: "Delivery van", categoryId: 3, purchaseDate: "2021-05-20", purchaseCost: 35000, currentValue: 28000, depreciationRate: 15 },
+        ]
+        
+        const mockCategories: AssetCategory[] = [
+          { id: 1, name: "Equipment" },
+          { id: 2, name: "Furniture" },
+          { id: 3, name: "Vehicle" },
+          { id: 4, name: "Property" },
+        ]
+        
+        setAssets(mockAssets)
+        setCategories(mockCategories)
+      } catch (error) {
+        console.error("Error fetching asset data:", error)
+      } finally {
+        setLoading(false)
+      }
+    }
+    
+    fetchData()
+  }, [])
+
+  const filteredAssets = assets.filter(asset => {
+    const matchesSearch = asset.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                          asset.description.toLowerCase().includes(searchTerm.toLowerCase())
+    const matchesCategory = filterCategory === "all" || asset.categoryId === parseInt(filterCategory)
+    return matchesSearch && matchesCategory
+  })
+
+  const resetForm = () => {
+    setName("")
+    setDescription("")
+    setCategoryId("")
+    setPurchaseDate("")
+    setPurchaseCost("")
+    setCurrentValue("")
+    setDepreciationRate("")
+    setCurrentAsset(null)
+  }
+
+  const handleOpenDialog = (asset?: Asset) => {
+    if (asset) {
+      setCurrentAsset(asset)
+      setName(asset.name)
+      setDescription(asset.description)
+      setCategoryId(asset.categoryId.toString())
+      setPurchaseDate(asset.purchaseDate)
+      setPurchaseCost(asset.purchaseCost.toString())
+      setCurrentValue(asset.currentValue.toString())
+      setDepreciationRate(asset.depreciationRate.toString())
+    } else {
+      resetForm()
+    }
+    setIsDialogOpen(true)
+  }
+
+  const handleCloseDialog = () => {
+    setIsDialogOpen(false)
+    resetForm()
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    
+    try {
+      if (currentAsset) {
+        // Update existing asset
+        setAssets(assets.map(asset => 
+          asset.id === currentAsset.id ? { 
+            ...asset, 
+            name, 
+            description, 
+            categoryId: parseInt(categoryId), 
+            purchaseDate, 
+            purchaseCost: parseFloat(purchaseCost), 
+            currentValue: parseFloat(currentValue), 
+            depreciationRate: parseFloat(depreciationRate)
+          } : asset
+        ))
+      } else {
+        // Create new asset
+        const newAsset: Asset = {
+          id: assets.length + 1,
+          name,
+          description,
+          categoryId: parseInt(categoryId),
+          purchaseDate,
+          purchaseCost: parseFloat(purchaseCost),
+          currentValue: parseFloat(currentValue),
+          depreciationRate: parseFloat(depreciationRate)
+        }
+        setAssets([...assets, newAsset])
+      }
+      
+      handleCloseDialog()
+    } catch (error) {
+      console.error("Error saving asset:", error)
+    }
+  }
+
+  const handleDelete = (id: number) => {
+    setAssets(assets.filter(asset => asset.id !== id))
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto"></div>
+          <p className="mt-2 text-muted-foreground">Loading assets...</p>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">Asset Management</h2>
+          <p className="text-muted-foreground">
+            Track and manage all company assets
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => exportToCSV(filteredAssets, "asset_records")}>
+            <IconDownload className="mr-2 h-4 w-4" />
+            Export CSV
+          </Button>
+          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+            <DialogTrigger asChild>
+              <Button onClick={() => handleOpenDialog()}>
+                <IconPlus className="mr-2 h-4 w-4" />
+                Add Asset
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[425px]">
+              <DialogHeader>
+                <DialogTitle>{currentAsset ? "Edit Asset" : "Add Asset"}</DialogTitle>
+                <DialogDescription>
+                  {currentAsset ? "Edit the asset details below" : "Enter the details for the new asset"}
+                </DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handleSubmit}>
+                <div className="grid gap-4 py-4">
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="name" className="text-right">
+                      Name
+                    </Label>
+                    <Input
+                      id="name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="col-span-3"
+                      required
+                    />
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="description" className="text-right">
+                      Description
+                    </Label>
+                    <Input
+                      id="description"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      className="col-span-3"
+                    />
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="category" className="text-right">
+                      Category
+                    </Label>
+                    <Select value={categoryId} onValueChange={setCategoryId} required>
+                      <SelectTrigger className="col-span-3">
+                        <SelectValue placeholder="Select category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {categories.map(category => (
+                          <SelectItem key={category.id} value={category.id.toString()}>
+                            {category.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="purchaseDate" className="text-right">
+                      Purchase Date
+                    </Label>
+                    <div className="col-span-3 relative">
+                      <Input
+                        id="purchaseDate"
+                        type="date"
+                        value={purchaseDate}
+                        onChange={(e) => setPurchaseDate(e.target.value)}
+                        className="pl-10"
+                        required
+                      />
+                      <IconCalendar className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="purchaseCost" className="text-right">
+                      Purchase Cost
+                    </Label>
+                    <div className="col-span-3 relative">
+                      <Input
+                        id="purchaseCost"
+                        type="number"
+                        step="0.01"
+                        value={purchaseCost}
+                        onChange={(e) => setPurchaseCost(e.target.value)}
+                        className="pl-10"
+                        required
+                      />
+                      <IconCurrencyDollar className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="currentValue" className="text-right">
+                      Current Value
+                    </Label>
+                    <div className="col-span-3 relative">
+                      <Input
+                        id="currentValue"
+                        type="number"
+                        step="0.01"
+                        value={currentValue}
+                        onChange={(e) => setCurrentValue(e.target.value)}
+                        className="pl-10"
+                        required
+                      />
+                      <IconCurrencyDollar className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="depreciationRate" className="text-right">
+                      Depreciation (%)
+                    </Label>
+                    <div className="col-span-3 relative">
+                      <Input
+                        id="depreciationRate"
+                        type="number"
+                        step="0.01"
+                        value={depreciationRate}
+                        onChange={(e) => setDepreciationRate(e.target.value)}
+                        className="pl-10"
+                      />
+                      <IconCategory className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    </div>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button type="submit">{currentAsset ? "Update" : "Add"} Asset</Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </div>
+      
+      <div className="flex flex-col gap-4 md:flex-row">
+        <div className="flex flex-1 items-center gap-2">
+          <div className="relative w-full">
+            <IconSearch className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search assets..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-10"
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <IconFilter className="h-4 w-4 text-muted-foreground" />
+          <Select value={filterCategory} onValueChange={setFilterCategory}>
+            <SelectTrigger className="w-[180px]">
+              <SelectValue placeholder="Filter by category" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Categories</SelectItem>
+              {categories.map(category => (
+                <SelectItem key={category.id} value={category.id.toString()}>
+                  {category.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      
+      <Card>
+        <CardHeader>
+          <CardTitle>Asset Records</CardTitle>
+          <CardDescription>
+            A list of all company assets
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Category</TableHead>
+                <TableHead>Purchase Date</TableHead>
+                <TableHead className="text-right">Purchase Cost</TableHead>
+                <TableHead className="text-right">Current Value</TableHead>
+                <TableHead className="text-right">Depreciation (%)</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredAssets.map((asset) => {
+                const category = categories.find(c => c.id === asset.categoryId)
+                return (
+                  <TableRow key={asset.id}>
+                    <TableCell className="font-medium">{asset.name}</TableCell>
+                    <TableCell>{category?.name || "Uncategorized"}</TableCell>
+                    <TableCell>{format(new Date(asset.purchaseDate), "MMM dd, yyyy")}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(asset.purchaseCost)}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(asset.currentValue)}</TableCell>
+                    <TableCell className="text-right">{asset.depreciationRate}%</TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleOpenDialog(asset)}
+                        >
+                          <IconEdit className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDelete(asset.id)}
+                        >
+                          <IconTrash className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+              {filteredAssets.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center text-muted-foreground">
+                    No assets found
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
