@@ -1,8 +1,7 @@
-import { IconTrendingDown, IconTrendingUp, IconCurrencyDollar, IconShoppingCart, IconChartLine, IconPigMoney } from "@tabler/icons-react"
+import { IconTrendingDown, IconTrendingUp, IconCurrency, IconShoppingCart, IconChartLine, IconPigMoney } from "@tabler/icons-react"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
-  CardAction,
   CardDescription,
   CardFooter,
   CardHeader,
@@ -16,27 +15,23 @@ interface FinancialSummaryCardProps {
   change?: number
   type: "income" | "expense" | "profit" | "investment"
   description?: string
+  currency?: string
 }
 
-export function FinancialSummaryCard({ title, value, change, type, description }: FinancialSummaryCardProps) {
+export function FinancialSummaryCard({ title, value, change, type, description, currency = "IDR" }: FinancialSummaryCardProps) {
   const getIcon = () => {
     switch (type) {
-      case "income": return <IconCurrencyDollar className="size-4" />
+      case "income": return <IconCurrency className="size-4" />
       case "expense": return <IconShoppingCart className="size-4" />
       case "profit": return <IconChartLine className="size-4" />
       case "investment": return <IconPigMoney className="size-4" />
-      default: return <IconCurrencyDollar className="size-4" />
+      default: return <IconCurrency className="size-4" />
     }
   }
 
   const getTrendIcon = () => {
     if (!change) return null
-    return change >= 0 ? <IconTrendingUp className="size-4" /> : <IconTrendingDown className="size-4" />
-  }
-
-  const getTrendColor = () => {
-    if (!change) return "default"
-    return change >= 0 ? "default" : "destructive"
+    return change >= 0 ? <IconTrendingUp className="size-3" /> : <IconTrendingDown className="size-3" />
   }
 
   const formatChange = () => {
@@ -45,27 +40,30 @@ export function FinancialSummaryCard({ title, value, change, type, description }
   }
 
   return (
-    <Card className="@container/card">
-      <CardHeader>
-        <CardDescription className="flex items-center gap-2">
-          {getIcon()}
-          {title}
-        </CardDescription>
-        <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">
-          {formatCurrency(value)}
-        </CardTitle>
-        {change !== undefined && (
-          <CardAction>
-            <Badge variant="outline" className={change >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}>
+    <Card className="@container/card h-full">
+      <CardHeader className="gap-2">
+        <div className="flex items-center justify-between">
+          <CardDescription className="flex items-center gap-2">
+            {getIcon()}
+            {title}
+          </CardDescription>
+          {change !== undefined && (
+            <Badge 
+              variant="outline" 
+              className={`flex items-center gap-1 text-xs ${change >= 0 ? "text-green-600 dark:text-green-400 border-green-600/30 dark:border-green-400/30" : "text-red-600 dark:text-red-400 border-red-600/30 dark:border-red-400/30"}`}
+            >
               {getTrendIcon()}
               {formatChange()}
             </Badge>
-          </CardAction>
-        )}
+          )}
+        </div>
+        <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">
+          {formatCurrency(value, currency)}
+        </CardTitle>
       </CardHeader>
       {description && (
-        <CardFooter className="flex-col items-start gap-1.5 text-sm">
-          <div className="text-muted-foreground">
+        <CardFooter className="mt-auto pt-0">
+          <div className="text-muted-foreground text-sm">
             {description}
           </div>
         </CardFooter>

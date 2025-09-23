@@ -22,7 +22,7 @@ export default function WelcomeWizard() {
   const [step, setStep] = useState(1)
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile>({
     companyName: "",
-    baseCurrency: "USD",
+    baseCurrency: "IDR",
     fiscalYearStart: new Date().toISOString().split('T')[0]
   })
   const [loading, setLoading] = useState(false)
@@ -81,7 +81,7 @@ export default function WelcomeWizard() {
         <CardHeader>
           <CardTitle className="text-2xl font-bold">Welcome to FinanceDash</CardTitle>
           <CardDescription>
-            Let's set up your company profile to get started
+            Let&apos;s set up your company profile to get started
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -133,6 +133,7 @@ export default function WelcomeWizard() {
                     <SelectValue placeholder="Select currency" />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="IDR">IDR - Indonesian Rupiah</SelectItem>
                     <SelectItem value="USD">USD - US Dollar</SelectItem>
                     <SelectItem value="EUR">EUR - Euro</SelectItem>
                     <SelectItem value="GBP">GBP - British Pound</SelectItem>

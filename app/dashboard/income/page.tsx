@@ -8,7 +8,18 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { IconPlus, IconEdit, IconTrash, IconCalendar, IconCurrencyDollar, IconFileInvoice, IconCategory, IconSearch, IconFilter, IconDownload } from "@tabler/icons-react"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { IconPlus, IconEdit, IconTrash, IconCalendar, IconCurrencyDollar, IconFileInvoice, IconSearch, IconFilter, IconDownload } from "@tabler/icons-react"
 import { format } from "date-fns"
 import { formatCurrency } from "@/lib/finance"
 import { exportToCSV } from "@/lib/export"
@@ -41,6 +52,7 @@ export default function IncomeManagement() {
   const [categories, setCategories] = useState<IncomeCategory[]>([])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [currentIncome, setCurrentIncome] = useState<Income | null>(null)
+  const [incomeToDelete, setIncomeToDelete] = useState<Income | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
   const [filterCategory, setFilterCategory] = useState<string>("all")
   const [loading, setLoading] = useState(true)
@@ -194,9 +206,15 @@ export default function IncomeManagement() {
     }
   }
 
-  const handleDelete = async (id: number) => {
+  const handleDeleteClick = (income: Income) => {
+    setIncomeToDelete(income)
+  }
+
+  const handleDeleteConfirm = async () => {
+    if (!incomeToDelete) return
+    
     try {
-      const response = await fetch(`/api/income?id=${id}`, {
+      const response = await fetch(`/api/income?id=${incomeToDelete.id}`, {
         method: "DELETE",
       })
       
@@ -206,11 +224,16 @@ export default function IncomeManagement() {
         throw new Error(data.error || "Failed to delete income")
       }
       
-      setIncomes(incomes.filter(income => income.id !== id))
+      setIncomes(incomes.filter(income => income.id !== incomeToDelete.id))
+      setIncomeToDelete(null)
     } catch (error) {
       console.error("Error deleting income:", error)
       setError(error instanceof Error ? error.message : "Failed to delete income")
     }
+  }
+
+  const handleDeleteCancel = () => {
+    setIncomeToDelete(null)
   }
 
   if (loading) {
@@ -419,7 +442,7 @@ export default function IncomeManagement() {
                     <TableCell>{format(new Date(income.date), "MMM dd, yyyy")}</TableCell>
                     <TableCell>{income.source}</TableCell>
                     <TableCell>{category?.name || "Uncategorized"}</TableCell>
-                    <TableCell className="text-right font-medium">{formatCurrency(parseFloat(income.amount))}</TableCell>
+                    <TableCell className="text-right font-medium">{formatCurrency(income.amount)}</TableCell>
                     <TableCell>{income.invoiceNumber}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
@@ -433,7 +456,7 @@ export default function IncomeManagement() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => handleDelete(income.id)}
+                          onClick={() => handleDeleteClick(income)}
                         >
                           <IconTrash className="h-4 w-4" />
                         </Button>
@@ -453,6 +476,23 @@ export default function IncomeManagement() {
           </Table>
         </CardContent>
       </Card>
+      
+      <AlertDialog open={!!incomeToDelete} onOpenChange={(open) => !open && handleDeleteCancel()}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete the income record
+              for {incomeToDelete?.source} on {incomeToDelete && format(new Date(incomeToDelete.date), "MMM dd, yyyy")} 
+              in the amount of {incomeToDelete && formatCurrency(incomeToDelete.amount)}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={handleDeleteCancel}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteConfirm}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

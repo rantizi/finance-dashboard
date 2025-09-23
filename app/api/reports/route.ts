@@ -1,15 +1,17 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { income, expense, incomeCategory, expenseCategory } from "@/db/schema";
-import { eq, and, gte, lte, sum, count, desc } from "drizzle-orm";
-import { getServerSession } from "next-auth";
+import { income, incomeCategory } from "@/db/schema/income";
+import { expense, expenseCategory } from "@/db/schema/expense";
+import { eq, and, gte, lte, sum } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const session = await getServerSession(auth);
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -40,38 +42,34 @@ export async function GET(request: Request) {
     switch (reportType) {
       case "profit-loss": {
         // Fetch income summary by category
-        let incomeQuery = db.select({
+        const incomeConditions = [eq(income.userId, session.user.id)];
+        if (dateConditions.length > 0) {
+          incomeConditions.push(...dateConditions);
+        }
+        
+        const incomeByCategory = await db.select({
           category: incomeCategory.name,
           total: sum(income.amount).mapWith(Number),
         })
         .from(income)
         .leftJoin(incomeCategory, eq(income.categoryId, incomeCategory.id))
-        .where(eq(income.userId, session.user.id));
-
-        if (dateConditions.length > 0) {
-          incomeQuery = incomeQuery.where(and(...dateConditions));
-        }
-        
-        incomeQuery = incomeQuery.groupBy(incomeCategory.name);
-
-        const incomeByCategory = await incomeQuery;
+        .where(and(...incomeConditions))
+        .groupBy(incomeCategory.name);
 
         // Fetch expense summary by category
-        let expenseQuery = db.select({
+        const expenseConditions = [eq(expense.userId, session.user.id)];
+        if (dateConditions.length > 0) {
+          expenseConditions.push(...dateConditions);
+        }
+        
+        const expensesByCategory = await db.select({
           category: expenseCategory.name,
           total: sum(expense.amount).mapWith(Number),
         })
         .from(expense)
         .leftJoin(expenseCategory, eq(expense.categoryId, expenseCategory.id))
-        .where(eq(expense.userId, session.user.id));
-
-        if (expenseDateConditions.length > 0) {
-          expenseQuery = expenseQuery.where(and(...expenseDateConditions));
-        }
-        
-        expenseQuery = expenseQuery.groupBy(expenseCategory.name);
-
-        const expensesByCategory = await expenseQuery;
+        .where(and(...expenseConditions))
+        .groupBy(expenseCategory.name);
 
         // Fetch transactions for detailed view
         const incomeTransactions = await db.select().from(income)
@@ -79,17 +77,20 @@ export async function GET(request: Request) {
         
         const expenseTransactions = await db.select().from(expense)
           .where(eq(expense.userId, session.user.id));
-          
+
         // Combine and filter transactions
-        const allTransactions = [...incomeTransactions, ...expenseTransactions]
-          .filter(tx => {
-            if (!startDate && !endDate) return true;
-            const txDate = new Date(tx.date);
-            const start = startDate ? new Date(startDate) : new Date(0);
-            const end = endDate ? new Date(endDate) : new Date();
-            return txDate >= start && txDate <= end;
-          })
-          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        const allTransactions = [
+          ...incomeTransactions.map(tx => ({...tx, type: "income"})),
+          ...expenseTransactions.map(tx => ({...tx, type: "expense"}))
+        ]
+        .filter(tx => {
+          if (!startDate && !endDate) return true;
+          const txDate = new Date(tx.date);
+          const start = startDate ? new Date(startDate) : new Date(0);
+          const end = endDate ? new Date(endDate) : new Date();
+          return txDate >= start && txDate <= end;
+        })
+        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
         return NextResponse.json({
           incomeByCategory: incomeByCategory.map(item => ({
@@ -114,27 +115,34 @@ export async function GET(request: Request) {
       case "cash-flow": {
         // For cash flow, we need monthly data
         // This is a simplified version - in a real app, you'd group by month
-        const incomeResult = await db.select({
-          total: sum(income.amount).mapWith(Number),
-        }).from(income).where(eq(income.userId, session.user.id));
-
+        const incomeConditions = [eq(income.userId, session.user.id)];
         if (dateConditions.length > 0) {
-          incomeResult.where(and(...dateConditions));
+          incomeConditions.push(...dateConditions);
         }
+        
+        const incomeQuery = db.select({
+          total: sum(income.amount).mapWith(Number),
+        }).from(income).where(and(...incomeConditions));
 
-        const expenseResult = await db.select({
-          total: sum(expense.amount).mapWith(Number),
-        }).from(expense).where(eq(expense.userId, session.user.id));
+        const incomeResult = await incomeQuery;
 
+        const expenseConditions = [eq(expense.userId, session.user.id)];
         if (expenseDateConditions.length > 0) {
-          expenseResult.where(and(...expenseDateConditions));
+          expenseConditions.push(...expenseDateConditions);
         }
+        
+        const expenseQuery = db.select({
+          total: sum(expense.amount).mapWith(Number),
+        }).from(expense).where(and(...expenseConditions));
+
+        const expenseResult = await expenseQuery;
 
         return NextResponse.json({
-          cashFlow: {
+          cashFlow: [{
+            name: "Cash Flow",
             income: incomeResult[0]?.total || 0,
             expenses: expenseResult[0]?.total || 0
-          }
+          }]
         });
       }
 

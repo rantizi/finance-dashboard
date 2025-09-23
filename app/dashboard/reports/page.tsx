@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { IconCalendar, IconDownload, IconTrendingUp, IconTrendingDown, IconCurrencyDollar } from "@tabler/icons-react"
+import { IconCalendar, IconDownload, IconTrendingUp, IconTrendingDown, IconCurrency } from "@tabler/icons-react"
 import { format } from "date-fns"
 import { FinancialChart } from "@/components/financial-chart"
 import { formatCurrency } from "@/lib/finance"
@@ -167,7 +167,7 @@ export default function ReportsAnalytics() {
           <div className="flex items-center gap-2">
             <IconTrendingUp className="h-4 w-4 text-muted-foreground" />
             <Label htmlFor="reportType">Report Type</Label>
-            <Select value={reportType} onValueChange={(value) => setReportType(value as any)}>
+            <Select value={reportType} onValueChange={(value) => setReportType(value as "profit-loss" | "balance-sheet" | "cash-flow")}>
               <SelectTrigger className="w-40">
                 <SelectValue placeholder="Select report type" />
               </SelectTrigger>
@@ -241,13 +241,13 @@ export default function ReportsAnalytics() {
       <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-2">
         <FinancialChart 
           type="bar" 
-          data={reportData.cashFlow.map(d => ({ name: d.name, value: d.income }))}
+          data={reportData.cashFlow?.map(d => ({ name: d.name, value: d.income })) || []}
           title="Income Trend" 
           description="Monthly income over time" 
         />
         <FinancialChart 
           type="line" 
-          data={reportData.profitLoss.map(d => ({ name: d.name, value: d.profit }))}
+          data={reportData.profitLoss?.map(d => ({ name: d.name, value: d.profit })) || []}
           title="Profit Trend" 
           description="Quarterly profit trend" 
         />
@@ -271,7 +271,7 @@ export default function ReportsAnalytics() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {reportData.transactions.map((transaction) => (
+              {reportData.transactions?.map((transaction) => (
                 <TableRow key={transaction.id}>
                   <TableCell>{format(new Date(transaction.date), "MMM dd, yyyy")}</TableCell>
                   <TableCell>{transaction.description}</TableCell>

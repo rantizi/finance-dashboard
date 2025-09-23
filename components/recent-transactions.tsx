@@ -15,9 +15,10 @@ interface Transaction {
 
 interface RecentTransactionsProps {
   transactions: Transaction[]
+  currency?: string
 }
 
-export function RecentTransactions({ transactions }: RecentTransactionsProps) {
+export function RecentTransactions({ transactions, currency = "IDR" }: RecentTransactionsProps) {
   return (
     <Card className="flex flex-col">
       <CardHeader>
@@ -28,7 +29,7 @@ export function RecentTransactions({ transactions }: RecentTransactionsProps) {
         <ScrollArea className="h-[300px] pr-4">
           <div className="space-y-4">
             {transactions.map((transaction) => (
-              <div key={transaction.id} className="flex items-center justify-between border-b pb-4 last:border-0 last:pb-0">
+              <div key={`${transaction.id}-${transaction.type}`} className="flex items-center justify-between border-b pb-4 last:border-0 last:pb-0">
                 <div className="flex items-center gap-3">
                   <div className={`flex h-8 w-8 items-center justify-center rounded-full ${transaction.type === "income" ? "bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400" : "bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400"}`}>
                     {transaction.type === "income" ? (
@@ -46,7 +47,7 @@ export function RecentTransactions({ transactions }: RecentTransactionsProps) {
                   </div>
                 </div>
                 <div className={`text-right font-medium ${transaction.type === "income" ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
-                  {transaction.type === "expense" ? "-" : ""}{formatCurrency(transaction.amount)}
+                  {transaction.type === "expense" ? "-" : ""}{formatCurrency(transaction.amount, currency)}
                 </div>
               </div>
             ))}

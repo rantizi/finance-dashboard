@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { FinancialSummaryCard } from "@/components/financial-summary-card"
 import { RecentTransactions } from "@/components/recent-transactions"
 import { FinancialChart } from "@/components/financial-chart"
@@ -28,7 +29,12 @@ interface Transaction {
   category?: string
 }
 
+interface CompanyProfile {
+  baseCurrency: string
+}
+
 export default function DashboardPage() {
+  const router = useRouter()
   const { data: session } = useSession()
   const [summaryData, setSummaryData] = useState<SummaryData>({
     totalIncome: 0,
@@ -42,6 +48,7 @@ export default function DashboardPage() {
   const [recentTransactions, setRecentTransactions] = useState<Transaction[]>([])
   const [incomeVsExpensesData, setIncomeVsExpensesData] = useState<{name: string, value: number}[]>([])
   const [expenseByCategoryData, setExpenseByCategoryData] = useState<{name: string, value: number}[]>([])
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfile>({ baseCurrency: "IDR" })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -52,6 +59,14 @@ export default function DashboardPage() {
       try {
         setLoading(true)
         setError(null)
+        
+        // Fetch company profile to get currency
+        const companyResponse = await fetch("/api/company")
+        const companyData = await companyResponse.json()
+        
+        if (companyResponse.ok) {
+          setCompanyProfile(companyData)
+        }
         
         // Fetch dashboard summary data
         const dashboardResponse = await fetch("/api/dashboard")
@@ -64,23 +79,27 @@ export default function DashboardPage() {
         setSummaryData(dashboardData.summary)
         setRecentTransactions(dashboardData.recentTransactions)
         
-        // For now, we'll use mock data for charts
-        // In a real implementation, we would fetch this from the API
-        setIncomeVsExpensesData([
-          { name: "Jan", value: 12000 },
-          { name: "Feb", value: 15000 },
-          { name: "Mar", value: 11000 },
-          { name: "Apr", value: 13000 },
-          { name: "May", value: 14000 },
-          { name: "Jun", value: 12500 },
-        ])
+        // Use actual income trend data from API
+        if (dashboardData.incomeTrend) {
+          setIncomeVsExpensesData(dashboardData.incomeTrend)
+        } else {
+          // Fallback to mock data
+          setIncomeVsExpensesData([
+            { name: "Apr", value: 12000000 },
+            { name: "May", value: 15000000 },
+            { name: "Jun", value: 11000000 },
+            { name: "Jul", value: 13000000 },
+            { name: "Aug", value: 14000000 },
+            { name: "Sep", value: 12500000 },
+          ])
+        }
         
         setExpenseByCategoryData([
-          { name: "Office", value: 2500 },
-          { name: "Software", value: 3200 },
-          { name: "Marketing", value: 1800 },
-          { name: "Travel", value: 1200 },
-          { name: "Salaries", value: 15000 },
+          { name: "Office", value: 2500000 },
+          { name: "Software", value: 3200000 },
+          { name: "Marketing", value: 1800000 },
+          { name: "Travel", value: 1200000 },
+          { name: "Salaries", value: 15000000 },
         ])
       } catch (error) {
         console.error("Error fetching dashboard data:", error)
@@ -115,17 +134,6 @@ export default function DashboardPage() {
     )
   }
 
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="text-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto"></div>
-          <p className="mt-2 text-muted-foreground">Loading dashboard...</p>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="@container/main flex flex-1 flex-col gap-2">
       <div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6">
@@ -136,28 +144,32 @@ export default function DashboardPage() {
             value={summaryData.totalIncome} 
             change={12.5} 
             type="income" 
-            description="Monthly income" 
+            description="Monthly income"
+            currency={companyProfile.baseCurrency}
           />
           <FinancialSummaryCard 
             title="Total Expenses" 
             value={summaryData.totalExpenses} 
             change={-5.2} 
             type="expense" 
-            description="Monthly expenses" 
+            description="Monthly expenses"
+            currency={companyProfile.baseCurrency}
           />
           <FinancialSummaryCard 
             title="Net Profit" 
             value={summaryData.netProfit} 
             change={8.3} 
             type="profit" 
-            description="Profit after expenses" 
+            description="Profit after expenses"
+            currency={companyProfile.baseCurrency}
           />
           <FinancialSummaryCard 
             title="Investment Value" 
             value={summaryData.totalInvestments} 
             change={15.7} 
             type="investment" 
-            description="Total portfolio value" 
+            description="Total portfolio value"
+            currency={companyProfile.baseCurrency}
           />
         </div>
         
@@ -166,7 +178,7 @@ export default function DashboardPage() {
           <FinancialChart 
             type="line" 
             data={incomeVsExpensesData}
-            title="Income Trend" 
+            title="Income Trend (Last 6 Months)" 
             description="Monthly income over time" 
           />
           <FinancialChart 
@@ -186,14 +198,14 @@ export default function DashboardPage() {
             <CardContent>
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-2xl font-bold">{formatCurrency(summaryData.totalAssets)}</p>
+                  <p className="text-2xl font-bold">{formatCurrency(summaryData.totalAssets, companyProfile.baseCurrency)}</p>
                   <p className="text-sm text-muted-foreground">Total asset value</p>
                 </div>
                 <IconBuildingBank className="h-10 w-10 text-muted-foreground" />
               </div>
             </CardContent>
           </Card>
-          <RecentTransactions transactions={recentTransactions} />
+          <RecentTransactions transactions={recentTransactions} currency={companyProfile.baseCurrency} />
         </div>
         
         {/* Quick Actions */}
@@ -204,19 +216,19 @@ export default function DashboardPage() {
               <CardDescription>Quickly add new financial entries</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              <Button>
+              <Button onClick={() => router.push("/dashboard/income")}>
                 <IconPlus className="mr-2 h-4 w-4" />
                 Add Income
               </Button>
-              <Button variant="outline">
+              <Button variant="outline" onClick={() => router.push("/dashboard/expense")}>
                 <IconPlus className="mr-2 h-4 w-4" />
                 Log Expense
               </Button>
-              <Button variant="outline">
+              <Button variant="outline" onClick={() => router.push("/dashboard/asset")}>
                 <IconPlus className="mr-2 h-4 w-4" />
                 Add Asset
               </Button>
-              <Button variant="outline">
+              <Button variant="outline" onClick={() => router.push("/dashboard/investment")}>
                 <IconPlus className="mr-2 h-4 w-4" />
                 Add Investment
               </Button>

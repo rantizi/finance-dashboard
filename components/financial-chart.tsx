@@ -26,8 +26,14 @@ export function FinancialChart({ type, data, title, description }: FinancialChar
           <BarChart data={data}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis dataKey="name" />
-            <YAxis tickFormatter={(value) => formatCurrency(value).replace(/\d/g, "").replace("$", "")} />
-            <Tooltip formatter={(value) => [formatCurrency(Number(value)), "Amount"]} />
+            <YAxis tickFormatter={(value) => {
+              // For IDR, we want to show "Rp" instead of numbers
+              if (formatCurrency(value, "IDR").startsWith("Rp")) {
+                return formatCurrency(value, "IDR").replace(/\d/g, "").replace("Rp", "Rp").trim();
+              }
+              return formatCurrency(value).replace(/\d/g, "").replace("$", "");
+            }} />
+            <Tooltip formatter={(value) => [formatCurrency(Number(value), "IDR"), "Amount"]} />
             <Bar dataKey="value" fill="#8884d8" />
           </BarChart>
         )
@@ -36,8 +42,14 @@ export function FinancialChart({ type, data, title, description }: FinancialChar
           <LineChart data={data}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis dataKey="name" />
-            <YAxis tickFormatter={(value) => formatCurrency(value).replace(/\d/g, "").replace("$", "")} />
-            <Tooltip formatter={(value) => [formatCurrency(Number(value)), "Amount"]} />
+            <YAxis tickFormatter={(value) => {
+              // For IDR, we want to show "Rp" instead of numbers
+              if (formatCurrency(value, "IDR").startsWith("Rp")) {
+                return formatCurrency(value, "IDR").replace(/\d/g, "").replace("Rp", "Rp").trim();
+              }
+              return formatCurrency(value).replace(/\d/g, "").replace("$", "");
+            }} />
+            <Tooltip formatter={(value) => [formatCurrency(Number(value), "IDR"), "Amount"]} />
             <Line type="monotone" dataKey="value" stroke="#8884d8" activeDot={{ r: 8 }} />
           </LineChart>
         )
@@ -58,7 +70,7 @@ export function FinancialChart({ type, data, title, description }: FinancialChar
                 <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
               ))}
             </Pie>
-            <Tooltip formatter={(value) => [formatCurrency(Number(value)), "Amount"]} />
+            <Tooltip formatter={(value) => [formatCurrency(Number(value), "IDR"), "Amount"]} />
           </PieChart>
         )
       default:

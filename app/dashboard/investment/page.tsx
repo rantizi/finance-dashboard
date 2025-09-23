@@ -8,7 +8,18 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { IconPlus, IconEdit, IconTrash, IconCalendar, IconCurrencyDollar, IconCategory, IconSearch, IconFilter, IconDownload, IconTrendingUp, IconTrendingDown } from "@tabler/icons-react"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { IconPlus, IconEdit, IconTrash, IconCalendar, IconCurrencyDollar, IconSearch, IconFilter, IconDownload, IconTrendingUp, IconTrendingDown } from "@tabler/icons-react"
 import { format } from "date-fns"
 import { formatCurrency } from "@/lib/finance"
 import { exportToCSV } from "@/lib/export"
@@ -47,6 +58,7 @@ export default function InvestmentManagement() {
   const [types, setTypes] = useState<InvestmentType[]>([])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [currentInvestment, setCurrentInvestment] = useState<Investment | null>(null)
+  const [investmentToDelete, setInvestmentToDelete] = useState<Investment | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
   const [filterType, setFilterType] = useState<string>("all")
   const [loading, setLoading] = useState(true)
@@ -232,9 +244,15 @@ export default function InvestmentManagement() {
     }
   }
 
-  const handleDelete = async (id: number) => {
+  const handleDeleteClick = (investment: Investment) => {
+    setInvestmentToDelete(investment)
+  }
+
+  const handleDeleteConfirm = async () => {
+    if (!investmentToDelete) return
+    
     try {
-      const response = await fetch(`/api/investment?id=${id}`, {
+      const response = await fetch(`/api/investment?id=${investmentToDelete.id}`, {
         method: "DELETE",
       })
       
@@ -244,11 +262,16 @@ export default function InvestmentManagement() {
         throw new Error(data.error || "Failed to delete investment")
       }
       
-      setInvestments(investments.filter(investment => investment.id !== id))
+      setInvestments(investments.filter(investment => investment.id !== investmentToDelete.id))
+      setInvestmentToDelete(null)
     } catch (error) {
       console.error("Error deleting investment:", error)
       setError(error instanceof Error ? error.message : "Failed to delete investment")
     }
+  }
+
+  const handleDeleteCancel = () => {
+    setInvestmentToDelete(null)
   }
 
   if (loading) {
@@ -468,8 +491,8 @@ export default function InvestmentManagement() {
                     <TableCell>{investment.type}</TableCell>
                     <TableCell>{format(new Date(investment.purchaseDate), "MMM dd, yyyy")}</TableCell>
                     <TableCell className="text-right">{parseFloat(investment.quantity.toFixed(4))}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(parseFloat(investment.purchasePrice))}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(parseFloat(investment.currentPrice))}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(investment.purchasePrice)}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(investment.currentPrice)}</TableCell>
                     <TableCell className="text-right">{formatCurrency(performance.costBasis)}</TableCell>
                     <TableCell className="text-right">{formatCurrency(performance.currentValue)}</TableCell>
                     <TableCell className={`text-right font-medium ${performance.gainLoss >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
@@ -494,7 +517,7 @@ export default function InvestmentManagement() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => handleDelete(investment.id)}
+                          onClick={() => handleDeleteClick(investment)}
                         >
                           <IconTrash className="h-4 w-4" />
                         </Button>
@@ -514,6 +537,23 @@ export default function InvestmentManagement() {
           </Table>
         </CardContent>
       </Card>
+      
+      <AlertDialog open={!!investmentToDelete} onOpenChange={(open) => !open && handleDeleteCancel()}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete the investment record
+              for {investmentToDelete?.name} purchased on {investmentToDelete && format(new Date(investmentToDelete.purchaseDate), "MMM dd, yyyy")} 
+              with a purchase price of {investmentToDelete && formatCurrency(investmentToDelete.purchasePrice)}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={handleDeleteCancel}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteConfirm}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

@@ -1,7 +1,19 @@
 import { Decimal } from "decimal.js";
 
 // Format currency
-export function formatCurrency(amount: string | number, currency: string = "USD"): string {
+export function formatCurrency(amount: string | number, currency: string = "IDR"): string {
+  // Special formatting for Indonesian Rupiah
+  if (currency === "IDR") {
+    const formatter = new Intl.NumberFormat("id-ID", {
+      style: "currency",
+      currency: "IDR",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0
+    });
+    
+    return formatter.format(typeof amount === "string" ? parseFloat(amount) : amount);
+  }
+  
   const formatter = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: currency,

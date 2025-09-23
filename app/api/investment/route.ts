@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { investment, investmentType } from "@/db/schema";
-import { eq, and, desc, gte, lte } from "drizzle-orm";
-import { getServerSession } from "next-auth";
+import { investment } from "@/db/schema/investment";
+import { eq, and, desc } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { calculateInvestmentPerformance } from "@/lib/finance";
 
@@ -10,7 +9,9 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const session = await getServerSession(auth);
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -18,16 +19,16 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type");
 
-    let query = db.select().from(investment).where(eq(investment.userId, session.user.id));
-
+    // Build conditions array
+    const conditions = [eq(investment.userId, session.user.id)];
+    
     // Apply type filter if provided
     if (type) {
-      query = query.where(eq(investment.type, type));
+      conditions.push(eq(investment.type, type));
     }
 
-    // Order by purchase date descending
-    query = query.orderBy(desc(investment.purchaseDate));
-
+    // Select query with conditions and ordering
+    const query = db.select().from(investment).where(and(...conditions)).orderBy(desc(investment.purchaseDate));
     const result = await query;
 
     // Add calculated performance data
@@ -55,7 +56,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await getServerSession(auth);
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -87,7 +90,9 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getServerSession(auth);
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -126,7 +131,9 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await getServerSession(auth);
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

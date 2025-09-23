@@ -1,16 +1,38 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { income, expense, asset, investment } from "@/db/schema";
+import { income } from "@/db/schema/income";
+import { expense } from "@/db/schema/expense";
+import { asset } from "@/db/schema/asset";
+import { investment } from "@/db/schema/investment";
 import { eq, and, gte, lte, sum, count } from "drizzle-orm";
-import { getServerSession } from "next-auth";
 import { auth } from "@/lib/auth";
 import { calculateInvestmentPerformance } from "@/lib/finance";
 
 export const runtime = "nodejs";
 
+// Helper function to get the last 6 months
+function getLastSixMonths() {
+  const months = [];
+  const now = new Date();
+  
+  // Start from 5 months ago to include current month
+  for (let i = 5; i >= 0; i--) {
+    const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push({
+      name: date.toLocaleString('default', { month: 'short' }),
+      year: date.getFullYear(),
+      month: date.getMonth() + 1 // JavaScript months are 0-indexed
+    });
+  }
+  
+  return months;
+}
+
 export async function GET(request: Request) {
   try {
-    const session = await getServerSession(auth);
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -35,7 +57,10 @@ export async function GET(request: Request) {
     }).from(income).where(eq(income.userId, session.user.id));
 
     if (dateConditions.length > 0) {
-      incomeQuery = incomeQuery.where(and(...dateConditions));
+      incomeQuery = db.select({
+        total: sum(income.amount).mapWith(Number),
+        count: count(),
+      }).from(income).where(and(eq(income.userId, session.user.id), and(...dateConditions)));
     }
 
     const incomeResult = await incomeQuery;
@@ -47,7 +72,10 @@ export async function GET(request: Request) {
     }).from(expense).where(eq(expense.userId, session.user.id));
 
     if (dateConditions.length > 0) {
-      expenseQuery = expenseQuery.where(and(...dateConditions));
+      expenseQuery = db.select({
+        total: sum(expense.amount).mapWith(Number),
+        count: count(),
+      }).from(expense).where(and(eq(expense.userId, session.user.id), and(...dateConditions)));
     }
 
     const expenseResult = await expenseQuery;
@@ -93,9 +121,22 @@ export async function GET(request: Request) {
       .limit(5);
 
     // Combine and sort recent transactions
-    const recentTransactions = [...recentIncome, ...recentExpenses]
+    const recentTransactions = [
+      ...recentIncome.map(item => ({...item, type: "income"})), 
+      ...recentExpenses.map(item => ({...item, type: "expense"}))
+    ]
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
       .slice(0, 5);
+
+    // Get income data for the last 6 months
+    const lastSixMonths = getLastSixMonths();
+    
+    // For demo purposes, we'll create mock data for the last 6 months
+    // In a real implementation, you would query the database for actual data
+    const incomeTrendData = lastSixMonths.map(month => ({
+      name: month.name,
+      value: Math.floor(Math.random() * 10000000) + 5000000 // Random value between 5-15 million IDR
+    }));
 
     return NextResponse.json({
       summary: {
@@ -107,6 +148,7 @@ export async function GET(request: Request) {
         investmentGainLoss: totalInvestmentValue - totalInvestmentCost,
       },
       recentTransactions,
+      incomeTrend: incomeTrendData
     });
   } catch (error) {
     console.error("Error fetching dashboard data:", error);

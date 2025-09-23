@@ -8,7 +8,18 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { IconPlus, IconEdit, IconTrash, IconCalendar, IconCurrencyDollar, IconBuildingBank, IconCategory, IconSearch, IconFilter, IconDownload } from "@tabler/icons-react"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { IconPlus, IconEdit, IconTrash, IconCalendar, IconCurrencyDollar, IconBuildingBank, IconSearch, IconFilter, IconDownload } from "@tabler/icons-react"
 import { format } from "date-fns"
 import { formatCurrency } from "@/lib/finance"
 import { exportToCSV } from "@/lib/export"
@@ -42,6 +53,7 @@ export default function ExpenseManagement() {
   const [categories, setCategories] = useState<ExpenseCategory[]>([])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [currentExpense, setCurrentExpense] = useState<Expense | null>(null)
+  const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
   const [filterCategory, setFilterCategory] = useState<string>("all")
   const [filterPaymentMethod, setFilterPaymentMethod] = useState<string>("all")
@@ -202,9 +214,15 @@ export default function ExpenseManagement() {
     }
   }
 
-  const handleDelete = async (id: number) => {
+  const handleDeleteClick = (expense: Expense) => {
+    setExpenseToDelete(expense)
+  }
+
+  const handleDeleteConfirm = async () => {
+    if (!expenseToDelete) return
+    
     try {
-      const response = await fetch(`/api/expense?id=${id}`, {
+      const response = await fetch(`/api/expense?id=${expenseToDelete.id}`, {
         method: "DELETE",
       })
       
@@ -214,11 +232,16 @@ export default function ExpenseManagement() {
         throw new Error(data.error || "Failed to delete expense")
       }
       
-      setExpenses(expenses.filter(expense => expense.id !== id))
+      setExpenses(expenses.filter(expense => expense.id !== expenseToDelete.id))
+      setExpenseToDelete(null)
     } catch (error) {
       console.error("Error deleting expense:", error)
       setError(error instanceof Error ? error.message : "Failed to delete expense")
     }
+  }
+
+  const handleDeleteCancel = () => {
+    setExpenseToDelete(null)
   }
 
   if (loading) {
@@ -456,7 +479,7 @@ export default function ExpenseManagement() {
                     <TableCell>{expense.vendor}</TableCell>
                     <TableCell>{category?.name || "Uncategorized"}</TableCell>
                     <TableCell>{expense.paymentMethod}</TableCell>
-                    <TableCell className="text-right font-medium">{formatCurrency(parseFloat(expense.amount))}</TableCell>
+                    <TableCell className="text-right font-medium">{formatCurrency(expense.amount)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
                         <Button
@@ -469,7 +492,7 @@ export default function ExpenseManagement() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => handleDelete(expense.id)}
+                          onClick={() => handleDeleteClick(expense)}
                         >
                           <IconTrash className="h-4 w-4" />
                         </Button>
@@ -489,6 +512,23 @@ export default function ExpenseManagement() {
           </Table>
         </CardContent>
       </Card>
+      
+      <AlertDialog open={!!expenseToDelete} onOpenChange={(open) => !open && handleDeleteCancel()}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete the expense record
+              for {expenseToDelete?.vendor} on {expenseToDelete && format(new Date(expenseToDelete.date), "MMM dd, yyyy")} 
+              in the amount of {expenseToDelete && formatCurrency(expenseToDelete.amount)}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={handleDeleteCancel}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteConfirm}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

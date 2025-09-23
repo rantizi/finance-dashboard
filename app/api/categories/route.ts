@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { incomeCategory, expenseCategory, assetCategory } from "@/db/schema";
-import { eq, and, desc } from "drizzle-orm";
-import { getServerSession } from "next-auth";
+import { incomeCategory } from "@/db/schema/income";
+import { expenseCategory } from "@/db/schema/expense";
+import { assetCategory } from "@/db/schema/asset";
+import { eq, desc } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -10,7 +11,9 @@ export const runtime = "nodejs";
 // Income Categories
 export async function GET(request: Request) {
   try {
-    const session = await getServerSession(auth);
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -30,6 +33,21 @@ export async function GET(request: Request) {
       case "asset":
         result = await db.select().from(assetCategory).orderBy(desc(assetCategory.name));
         break;
+      case null:
+      case undefined:
+        // Return all categories when no type is specified
+        const incomeCategories = await db.select().from(incomeCategory).orderBy(desc(incomeCategory.name));
+        const expenseCategories = await db.select().from(expenseCategory).orderBy(desc(expenseCategory.name));
+        const assetCategories = await db.select().from(assetCategory).orderBy(desc(assetCategory.name));
+        
+        // Add type information to each category and create unique IDs
+        const allCategories = [
+          ...incomeCategories.map((cat) => ({ ...cat, id: `income-${cat.id}`, type: "income" })),
+          ...expenseCategories.map((cat) => ({ ...cat, id: `expense-${cat.id}`, type: "expense" })),
+          ...assetCategories.map((cat) => ({ ...cat, id: `asset-${cat.id}`, type: "asset" }))
+        ];
+        
+        return NextResponse.json(allCategories);
       default:
         return NextResponse.json({ error: "Invalid category type" }, { status: 400 });
     }
@@ -43,7 +61,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await getServerSession(auth);
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -90,7 +110,9 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getServerSession(auth);
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -144,7 +166,9 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await getServerSession(auth);
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

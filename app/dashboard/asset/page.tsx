@@ -8,6 +8,16 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { IconPlus, IconEdit, IconTrash, IconCalendar, IconCurrencyDollar, IconCategory, IconSearch, IconFilter, IconDownload, IconBuildingBank } from "@tabler/icons-react"
 import { format } from "date-fns"
 import { formatCurrency } from "@/lib/finance"
@@ -42,6 +52,7 @@ export default function AssetManagement() {
   const [categories, setCategories] = useState<AssetCategory[]>([])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [currentAsset, setCurrentAsset] = useState<Asset | null>(null)
+  const [assetToDelete, setAssetToDelete] = useState<Asset | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
   const [filterCategory, setFilterCategory] = useState<string>("all")
   const [loading, setLoading] = useState(true)
@@ -200,9 +211,15 @@ export default function AssetManagement() {
     }
   }
 
-  const handleDelete = async (id: number) => {
+  const handleDeleteClick = (asset: Asset) => {
+    setAssetToDelete(asset)
+  }
+
+  const handleDeleteConfirm = async () => {
+    if (!assetToDelete) return
+    
     try {
-      const response = await fetch(`/api/asset?id=${id}`, {
+      const response = await fetch(`/api/asset?id=${assetToDelete.id}`, {
         method: "DELETE",
       })
       
@@ -212,11 +229,16 @@ export default function AssetManagement() {
         throw new Error(data.error || "Failed to delete asset")
       }
       
-      setAssets(assets.filter(asset => asset.id !== id))
+      setAssets(assets.filter(asset => asset.id !== assetToDelete.id))
+      setAssetToDelete(null)
     } catch (error) {
       console.error("Error deleting asset:", error)
       setError(error instanceof Error ? error.message : "Failed to delete asset")
     }
+  }
+
+  const handleDeleteCancel = () => {
+    setAssetToDelete(null)
   }
 
   if (loading) {
@@ -445,8 +467,8 @@ export default function AssetManagement() {
                     <TableCell className="font-medium">{asset.name}</TableCell>
                     <TableCell>{category?.name || "Uncategorized"}</TableCell>
                     <TableCell>{format(new Date(asset.purchaseDate), "MMM dd, yyyy")}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(parseFloat(asset.purchaseCost))}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(parseFloat(asset.currentValue))}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(asset.purchaseCost)}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(asset.currentValue)}</TableCell>
                     <TableCell className="text-right">{asset.depreciationRate}%</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
@@ -460,7 +482,7 @@ export default function AssetManagement() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => handleDelete(asset.id)}
+                          onClick={() => handleDeleteClick(asset)}
                         >
                           <IconTrash className="h-4 w-4" />
                         </Button>
@@ -480,6 +502,23 @@ export default function AssetManagement() {
           </Table>
         </CardContent>
       </Card>
+      
+      <AlertDialog open={!!assetToDelete} onOpenChange={(open) => !open && handleDeleteCancel()}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete the asset record
+              for {assetToDelete?.name} purchased on {assetToDelete && format(new Date(assetToDelete.purchaseDate), "MMM dd, yyyy")} 
+              with a purchase cost of {assetToDelete && formatCurrency(assetToDelete.purchaseCost)}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={handleDeleteCancel}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteConfirm}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

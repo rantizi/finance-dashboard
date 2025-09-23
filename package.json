@@ -12,8 +12,8 @@
     "db:pull": "drizzle-kit pull",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
-    "db:up": "docker compose up postgres -d",
-    "db:down": "docker compose down postgres",
+    "db:up": "docker compose up db -d",
+    "db:down": "docker compose down db",
     "db:dev": "docker compose --profile dev up postgres-dev -d",
     "db:dev-down": "docker compose --profile dev down postgres-dev",
     "db:reset": "drizzle-kit drop && drizzle-kit push",
@@ -23,7 +23,10 @@
     "docker:logs": "docker compose logs -f",
     "drizzle:generate": "drizzle-kit generate",
     "drizzle:push": "drizzle-kit push",
-    "drizzle:push:dev": "cross-env DATABASE_URL=postgresql://postgres:postgres@localhost:5433/postgres drizzle-kit push"
+    "drizzle:push:dev": "cross-env DATABASE_URL=postgresql://postgres:postgres@localhost:5433/postgres drizzle-kit push",
+    "seed": "tsx seed.ts",
+    "update-currency": "tsx update-currency.ts",
+    "update-to-rupiah": "tsx update-to-rupiah.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

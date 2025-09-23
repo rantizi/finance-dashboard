@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { expense, expenseCategory } from "@/db/schema";
+import { expense } from "@/db/schema/expense";
 import { eq, and, desc, gte, lte } from "drizzle-orm";
-import { getServerSession } from "next-auth";
 import { auth } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const session = await getServerSession(auth);
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -20,29 +21,30 @@ export async function GET(request: Request) {
     const categoryId = searchParams.get("categoryId");
     const paymentMethod = searchParams.get("paymentMethod");
 
-    let query = db.select().from(expense).where(eq(expense.userId, session.user.id));
-
+    // Build conditions array
+    const conditions = [eq(expense.userId, session.user.id)];
+    
     // Apply date filters if provided
     if (startDate) {
-      query = query.where(gte(expense.date, new Date(startDate)));
+      conditions.push(gte(expense.date, new Date(startDate)));
     }
 
     if (endDate) {
-      query = query.where(lte(expense.date, new Date(endDate)));
+      conditions.push(lte(expense.date, new Date(endDate)));
     }
 
     // Apply category filter if provided
     if (categoryId) {
-      query = query.where(eq(expense.categoryId, parseInt(categoryId)));
+      conditions.push(eq(expense.categoryId, parseInt(categoryId)));
     }
 
     // Apply payment method filter if provided
     if (paymentMethod) {
-      query = query.where(eq(expense.paymentMethod, paymentMethod));
+      conditions.push(eq(expense.paymentMethod, paymentMethod));
     }
 
-    // Order by date descending
-    query = query.orderBy(desc(expense.date));
+    // Select query with conditions and ordering
+    const query = db.select().from(expense).where(and(...conditions)).orderBy(desc(expense.date));
 
     const result = await query;
 
@@ -55,7 +57,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await getServerSession(auth);
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -88,7 +92,9 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getServerSession(auth);
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -128,7 +134,9 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await getServerSession(auth);
+    const session = await auth.api.getSession({
+      headers: request.headers,
+    });
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
