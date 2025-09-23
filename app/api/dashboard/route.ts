@@ -6,7 +6,7 @@ import { getServerSession } from "next-auth";
 import { auth } from "@/lib/auth";
 import { calculateInvestmentPerformance } from "@/lib/finance";
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {

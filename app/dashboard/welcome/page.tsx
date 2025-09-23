@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { IconBuilding, IconCoin, IconCalendar } from "@tabler/icons-react"
+import { useSession } from "@/lib/auth-client"
+import { useRouter } from "next/navigation"
 
 interface CompanyProfile {
   companyName: string
@@ -15,20 +17,48 @@ interface CompanyProfile {
 }
 
 export default function WelcomeWizard() {
+  const { data: session } = useSession()
+  const router = useRouter()
   const [step, setStep] = useState(1)
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile>({
     companyName: "",
     baseCurrency: "USD",
     fiscalYearStart: new Date().toISOString().split('T')[0]
   })
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (step < 3) {
       setStep(step + 1)
     } else {
-      // In a real app, this would save the company profile
-      console.log("Company profile:", companyProfile)
-      // Redirect to dashboard or show completion message
+      // Save the company profile
+      try {
+        setLoading(true)
+        setError(null)
+        
+        const response = await fetch("/api/company", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(companyProfile),
+        })
+        
+        const data = await response.json()
+        
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to save company profile")
+        }
+        
+        // Redirect to dashboard
+        router.push("/dashboard")
+      } catch (error) {
+        console.error("Error saving company profile:", error)
+        setError(error instanceof Error ? error.message : "Failed to save company profile")
+      } finally {
+        setLoading(false)
+      }
     }
   }
 
@@ -55,6 +85,12 @@ export default function WelcomeWizard() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {error && (
+            <div className="mb-4 rounded bg-red-50 p-3 text-red-700 dark:bg-red-900/20 dark:text-red-300">
+              {error}
+            </div>
+          )}
+          
           {step === 1 && (
             <div className="space-y-4">
               <div className="text-center">
@@ -141,8 +177,8 @@ export default function WelcomeWizard() {
           >
             Previous
           </Button>
-          <Button onClick={handleNext}>
-            {step === 3 ? "Complete Setup" : "Next"}
+          <Button onClick={handleNext} disabled={loading}>
+            {loading ? "Saving..." : step === 3 ? "Complete Setup" : "Next"}
           </Button>
         </CardFooter>
         <div className="px-6 pb-6">

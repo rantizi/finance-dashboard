@@ -5,7 +5,7 @@ import { eq, and, desc } from "drizzle-orm";
 import { getServerSession } from "next-auth";
 import { auth } from "@/lib/auth";
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 
 // Income Categories
 export async function GET(request: Request) {

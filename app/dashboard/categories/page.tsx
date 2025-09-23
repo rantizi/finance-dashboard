@@ -11,20 +11,25 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { IconPlus, IconEdit, IconTrash, IconCategory, IconDownload } from "@tabler/icons-react"
 import { Textarea } from "@/components/ui/textarea"
 import { exportToCSV } from "@/lib/export"
+import { useSession } from "@/lib/auth-client"
 
 interface Category {
   id: number
   name: string
   description: string
   type: "income" | "expense" | "asset"
+  createdAt: string
+  updatedAt: string
 }
 
 export default function CategoryManagement() {
+  const { data: session } = useSession()
   const [categories, setCategories] = useState<Category[]>([])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [currentCategory, setCurrentCategory] = useState<Category | null>(null)
   const [filterType, setFilterType] = useState<string>("all")
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   
   // Form state
   const [name, setName] = useState("")
@@ -33,29 +38,32 @@ export default function CategoryManagement() {
 
   // Load data
   useEffect(() => {
+    if (!session) return
+    
     const fetchData = async () => {
       try {
-        // In a real app, this would come from API calls
-        // Mock data for demonstration
-        const mockCategories: Category[] = [
-          { id: 1, name: "Service Revenue", description: "Income from services provided", type: "income" },
-          { id: 2, name: "Product Sales", description: "Income from product sales", type: "income" },
-          { id: 3, name: "Office Supplies", description: "Expenses for office materials", type: "expense" },
-          { id: 4, name: "Software", description: "Software subscriptions and licenses", type: "expense" },
-          { id: 5, name: "Equipment", description: "Company equipment and devices", type: "asset" },
-          { id: 6, name: "Furniture", description: "Office furniture and fixtures", type: "asset" },
-        ]
+        setLoading(true)
+        setError(null)
         
-        setCategories(mockCategories)
+        // Fetch all categories
+        const response = await fetch("/api/categories")
+        const data = await response.json()
+        
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to fetch categories")
+        }
+        
+        setCategories(data)
       } catch (error) {
         console.error("Error fetching category data:", error)
+        setError(error instanceof Error ? error.message : "An unknown error occurred")
       } finally {
         setLoading(false)
       }
     }
     
     fetchData()
-  }, [])
+  }, [session])
 
   const filteredCategories = categories.filter(category => {
     return filterType === "all" || category.type === filterType
@@ -72,7 +80,7 @@ export default function CategoryManagement() {
     if (category) {
       setCurrentCategory(category)
       setName(category.name)
-      setDescription(category.description)
+      setDescription(category.description || "")
       setType(category.type)
     } else {
       resetForm()
@@ -91,33 +99,75 @@ export default function CategoryManagement() {
     try {
       if (currentCategory) {
         // Update existing category
-        setCategories(categories.map(category => 
-          category.id === currentCategory.id ? { 
-            ...category, 
-            name, 
-            description, 
+        const response = await fetch(`/api/categories`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            id: currentCategory.id,
+            name,
+            description,
             type
-          } : category
+          }),
+        })
+        
+        const data = await response.json()
+        
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to update category")
+        }
+        
+        setCategories(categories.map(category => 
+          category.id === currentCategory.id ? data : category
         ))
       } else {
         // Create new category
-        const newCategory: Category = {
-          id: categories.length + 1,
-          name,
-          description,
-          type
+        const response = await fetch(`/api/categories`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            name,
+            description,
+            type
+          }),
+        })
+        
+        const data = await response.json()
+        
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to create category")
         }
-        setCategories([...categories, newCategory])
+        
+        setCategories([...categories, data])
       }
       
       handleCloseDialog()
     } catch (error) {
       console.error("Error saving category:", error)
+      setError(error instanceof Error ? error.message : "Failed to save category")
     }
   }
 
-  const handleDelete = (id: number) => {
-    setCategories(categories.filter(category => category.id !== id))
+  const handleDelete = async (id: number) => {
+    try {
+      const response = await fetch(`/api/categories?id=${id}&type=${type}`, {
+        method: "DELETE",
+      })
+      
+      const data = await response.json()
+      
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to delete category")
+      }
+      
+      setCategories(categories.filter(category => category.id !== id))
+    } catch (error) {
+      console.error("Error deleting category:", error)
+      setError(error instanceof Error ? error.message : "Failed to delete category")
+    }
   }
 
   const getTypeLabel = (type: string) => {
@@ -135,6 +185,17 @@ export default function CategoryManagement() {
         <div className="text-center">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto"></div>
           <p className="mt-2 text-muted-foreground">Loading categories...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <p className="text-red-500 mb-4">Error: {error}</p>
+          <Button onClick={() => window.location.reload()}>Retry</Button>
         </div>
       </div>
     )

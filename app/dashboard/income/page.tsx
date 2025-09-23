@@ -12,6 +12,7 @@ import { IconPlus, IconEdit, IconTrash, IconCalendar, IconCurrencyDollar, IconFi
 import { format } from "date-fns"
 import { formatCurrency } from "@/lib/finance"
 import { exportToCSV } from "@/lib/export"
+import { useSession } from "@/lib/auth-client"
 
 interface Income {
   id: number
@@ -21,14 +22,21 @@ interface Income {
   categoryId: number
   description: string
   invoiceNumber: string
+  userId: string
+  createdAt: string
+  updatedAt: string
 }
 
 interface IncomeCategory {
   id: number
   name: string
+  description: string
+  createdAt: string
+  updatedAt: string
 }
 
 export default function IncomeManagement() {
+  const { data: session } = useSession()
   const [incomes, setIncomes] = useState<Income[]>([])
   const [categories, setCategories] = useState<IncomeCategory[]>([])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
@@ -36,6 +44,7 @@ export default function IncomeManagement() {
   const [searchTerm, setSearchTerm] = useState("")
   const [filterCategory, setFilterCategory] = useState<string>("all")
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   
   // Form state
   const [date, setDate] = useState("")
@@ -47,33 +56,42 @@ export default function IncomeManagement() {
 
   // Load data
   useEffect(() => {
+    if (!session) return
+    
     const fetchData = async () => {
       try {
-        // In a real app, this would come from API calls
-        // Mock data for demonstration
-        const mockIncomes: Income[] = [
-          { id: 1, date: "2023-06-15", amount: 2500, source: "Client A", categoryId: 1, description: "Website development", invoiceNumber: "INV-001" },
-          { id: 2, date: "2023-06-10", amount: 1500, source: "Client B", categoryId: 1, description: "Consulting services", invoiceNumber: "INV-002" },
-          { id: 3, date: "2023-06-05", amount: 3000, source: "Product Sales", categoryId: 2, description: "Monthly subscription revenue", invoiceNumber: "INV-003" },
-        ]
+        setLoading(true)
+        setError(null)
         
-        const mockCategories: IncomeCategory[] = [
-          { id: 1, name: "Service Revenue" },
-          { id: 2, name: "Product Sales" },
-          { id: 3, name: "Investment Income" },
-        ]
+        // Fetch incomes
+        const incomesResponse = await fetch("/api/income")
+        const incomesData = await incomesResponse.json()
         
-        setIncomes(mockIncomes)
-        setCategories(mockCategories)
+        if (!incomesResponse.ok) {
+          throw new Error(incomesData.error || "Failed to fetch incomes")
+        }
+        
+        setIncomes(incomesData)
+        
+        // Fetch categories
+        const categoriesResponse = await fetch("/api/categories?type=income")
+        const categoriesData = await categoriesResponse.json()
+        
+        if (!categoriesResponse.ok) {
+          throw new Error(categoriesData.error || "Failed to fetch categories")
+        }
+        
+        setCategories(categoriesData)
       } catch (error) {
-        console.error("Error fetching income data:", error)
+        console.error("Error fetching data:", error)
+        setError(error instanceof Error ? error.message : "An unknown error occurred")
       } finally {
         setLoading(false)
       }
     }
     
     fetchData()
-  }, [])
+  }, [session])
 
   const filteredIncomes = incomes.filter(income => {
     const matchesSearch = income.source.toLowerCase().includes(searchTerm.toLowerCase()) || 
@@ -95,12 +113,12 @@ export default function IncomeManagement() {
   const handleOpenDialog = (income?: Income) => {
     if (income) {
       setCurrentIncome(income)
-      setDate(income.date)
+      setDate(new Date(income.date).toISOString().split('T')[0])
       setAmount(income.amount.toString())
       setSource(income.source)
       setCategoryId(income.categoryId.toString())
-      setDescription(income.description)
-      setInvoiceNumber(income.invoiceNumber)
+      setDescription(income.description || "")
+      setInvoiceNumber(income.invoiceNumber || "")
     } else {
       resetForm()
     }
@@ -118,39 +136,81 @@ export default function IncomeManagement() {
     try {
       if (currentIncome) {
         // Update existing income
+        const response = await fetch(`/api/income`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            id: currentIncome.id,
+            date,
+            amount: parseFloat(amount),
+            source,
+            categoryId: parseInt(categoryId),
+            description,
+            invoiceNumber
+          }),
+        })
+        
+        const data = await response.json()
+        
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to update income")
+        }
+        
         setIncomes(incomes.map(income => 
-          income.id === currentIncome.id ? { 
-            ...income, 
-            date, 
-            amount: parseFloat(amount), 
-            source, 
-            categoryId: parseInt(categoryId), 
-            description, 
-            invoiceNumber 
-          } : income
+          income.id === currentIncome.id ? data : income
         ))
       } else {
         // Create new income
-        const newIncome: Income = {
-          id: incomes.length + 1,
-          date,
-          amount: parseFloat(amount),
-          source,
-          categoryId: parseInt(categoryId),
-          description,
-          invoiceNumber
+        const response = await fetch(`/api/income`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            date,
+            amount: parseFloat(amount),
+            source,
+            categoryId: parseInt(categoryId),
+            description,
+            invoiceNumber
+          }),
+        })
+        
+        const data = await response.json()
+        
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to create income")
         }
-        setIncomes([...incomes, newIncome])
+        
+        setIncomes([...incomes, data])
       }
       
       handleCloseDialog()
     } catch (error) {
       console.error("Error saving income:", error)
+      setError(error instanceof Error ? error.message : "Failed to save income")
     }
   }
 
-  const handleDelete = (id: number) => {
-    setIncomes(incomes.filter(income => income.id !== id))
+  const handleDelete = async (id: number) => {
+    try {
+      const response = await fetch(`/api/income?id=${id}`, {
+        method: "DELETE",
+      })
+      
+      const data = await response.json()
+      
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to delete income")
+      }
+      
+      setIncomes(incomes.filter(income => income.id !== id))
+    } catch (error) {
+      console.error("Error deleting income:", error)
+      setError(error instanceof Error ? error.message : "Failed to delete income")
+    }
   }
 
   if (loading) {
@@ -159,6 +219,17 @@ export default function IncomeManagement() {
         <div className="text-center">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto"></div>
           <p className="mt-2 text-muted-foreground">Loading income records...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <p className="text-red-500 mb-4">Error: {error}</p>
+          <Button onClick={() => window.location.reload()}>Retry</Button>
         </div>
       </div>
     )
@@ -348,7 +419,7 @@ export default function IncomeManagement() {
                     <TableCell>{format(new Date(income.date), "MMM dd, yyyy")}</TableCell>
                     <TableCell>{income.source}</TableCell>
                     <TableCell>{category?.name || "Uncategorized"}</TableCell>
-                    <TableCell className="text-right font-medium">{formatCurrency(income.amount)}</TableCell>
+                    <TableCell className="text-right font-medium">{formatCurrency(parseFloat(income.amount))}</TableCell>
                     <TableCell>{income.invoiceNumber}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">

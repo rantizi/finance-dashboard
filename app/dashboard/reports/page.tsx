@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -12,6 +12,7 @@ import { format } from "date-fns"
 import { FinancialChart } from "@/components/financial-chart"
 import { formatCurrency } from "@/lib/finance"
 import { exportToCSV, exportToPDF } from "@/lib/export"
+import { useSession } from "@/lib/auth-client"
 
 interface Transaction {
   id: number
@@ -27,63 +28,56 @@ interface ReportData {
   expensesByCategory: { name: string; value: number }[]
   cashFlow: { name: string; income: number; expenses: number }[]
   profitLoss: { name: string; profit: number }[]
+  transactions: Transaction[]
 }
 
 export default function ReportsAnalytics() {
+  const { data: session } = useSession()
   const [startDate, setStartDate] = useState<string>(new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0])
   const [endDate, setEndDate] = useState<string>(new Date().toISOString().split('T')[0])
   const [reportType, setReportType] = useState<"profit-loss" | "balance-sheet" | "cash-flow">("profit-loss")
-  
-  // Mock data for demonstration
-  const transactions: Transaction[] = [
-    { id: 1, date: "2023-06-15", description: "Client Payment", type: "income", category: "Service Revenue", amount: 2500 },
-    { id: 2, date: "2023-06-14", description: "Office Supplies", type: "expense", category: "Office", amount: 1200 },
-    { id: 3, date: "2023-06-12", description: "Product Sales", type: "income", category: "Sales", amount: 5000 },
-    { id: 4, date: "2023-06-10", description: "Software Subscription", type: "expense", category: "Software", amount: 800 },
-    { id: 5, date: "2023-06-08", description: "Consulting Fee", type: "income", category: "Service", amount: 3000 },
-  ]
-
-  const reportData: ReportData = {
-    incomeByCategory: [
-      { name: "Service Revenue", value: 5500 },
-      { name: "Product Sales", value: 5000 },
-      { name: "Investment Income", value: 1200 },
-    ],
-    expensesByCategory: [
-      { name: "Office", value: 2500 },
-      { name: "Software", value: 3200 },
-      { name: "Marketing", value: 1800 },
-      { name: "Travel", value: 1200 },
-      { name: "Salaries", value: 15000 },
-    ],
-    cashFlow: [
-      { name: "Jan", income: 12000, expenses: 8000 },
-      { name: "Feb", income: 15000, expenses: 9000 },
-      { name: "Mar", income: 11000, expenses: 7500 },
-      { name: "Apr", income: 13000, expenses: 8500 },
-      { name: "May", income: 14000, expenses: 9200 },
-      { name: "Jun", income: 12500, expenses: 8500 },
-    ],
-    profitLoss: [
-      { name: "Q1", profit: 12000 },
-      { name: "Q2", profit: 15000 },
-      { name: "Q3", profit: 11000 },
-      { name: "Q4", profit: 13000 },
-    ]
-  }
-
-  const filteredTransactions = transactions.filter(transaction => {
-    const transactionDate = new Date(transaction.date)
-    const start = new Date(startDate)
-    const end = new Date(endDate)
-    return transactionDate >= start && transactionDate <= end
+  const [reportData, setReportData] = useState<ReportData>({
+    incomeByCategory: [],
+    expensesByCategory: [],
+    cashFlow: [],
+    profitLoss: [],
+    transactions: []
   })
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  const totalIncome = filteredTransactions
+  useEffect(() => {
+    if (!session) return
+    
+    const fetchReportData = async () => {
+      try {
+        setLoading(true)
+        setError(null)
+        
+        const response = await fetch(`/api/reports?startDate=${startDate}&endDate=${endDate}&reportType=${reportType}`)
+        const data = await response.json()
+        
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to fetch report data")
+        }
+        
+        setReportData(data)
+      } catch (error) {
+        console.error("Error fetching report data:", error)
+        setError(error instanceof Error ? error.message : "An unknown error occurred")
+      } finally {
+        setLoading(false)
+      }
+    }
+    
+    fetchReportData()
+  }, [startDate, endDate, reportType, session])
+
+  const totalIncome = reportData.transactions
     .filter(t => t.type === "income")
     .reduce((sum, t) => sum + t.amount, 0)
 
-  const totalExpenses = filteredTransactions
+  const totalExpenses = reportData.transactions
     .filter(t => t.type === "expense")
     .reduce((sum, t) => sum + t.amount, 0)
 
@@ -91,10 +85,32 @@ export default function ReportsAnalytics() {
 
   const handleExport = (exportFormat: "csv" | "pdf") => {
     if (exportFormat === "csv") {
-      exportToCSV(filteredTransactions, `transactions_${startDate}_to_${endDate}`)
+      exportToCSV(reportData.transactions, `transactions_${startDate}_to_${endDate}`)
     } else {
-      exportToPDF(filteredTransactions, `transactions_${startDate}_to_${endDate}`, "Financial Transactions Report")
+      exportToPDF(reportData.transactions, `transactions_${startDate}_to_${endDate}`, "Financial Transactions Report")
     }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto"></div>
+          <p className="mt-2 text-muted-foreground">Loading report data...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <p className="text-red-500 mb-4">Error: {error}</p>
+          <Button onClick={() => window.location.reload()}>Retry</Button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -255,7 +271,7 @@ export default function ReportsAnalytics() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredTransactions.map((transaction) => (
+              {reportData.transactions.map((transaction) => (
                 <TableRow key={transaction.id}>
                   <TableCell>{format(new Date(transaction.date), "MMM dd, yyyy")}</TableCell>
                   <TableCell>{transaction.description}</TableCell>
@@ -265,7 +281,7 @@ export default function ReportsAnalytics() {
                   </TableCell>
                 </TableRow>
               ))}
-              {filteredTransactions.length === 0 && (
+              {reportData.transactions.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={4} className="text-center text-muted-foreground">
                     No transactions found for the selected period

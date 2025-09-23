@@ -12,6 +12,7 @@ import { IconPlus, IconEdit, IconTrash, IconCalendar, IconCurrencyDollar, IconBu
 import { format } from "date-fns"
 import { formatCurrency } from "@/lib/finance"
 import { exportToCSV } from "@/lib/export"
+import { useSession } from "@/lib/auth-client"
 
 interface Expense {
   id: number
@@ -22,14 +23,21 @@ interface Expense {
   paymentMethod: string
   description: string
   receiptPath: string
+  userId: string
+  createdAt: string
+  updatedAt: string
 }
 
 interface ExpenseCategory {
   id: number
   name: string
+  description: string
+  createdAt: string
+  updatedAt: string
 }
 
 export default function ExpenseManagement() {
+  const { data: session } = useSession()
   const [expenses, setExpenses] = useState<Expense[]>([])
   const [categories, setCategories] = useState<ExpenseCategory[]>([])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
@@ -38,6 +46,7 @@ export default function ExpenseManagement() {
   const [filterCategory, setFilterCategory] = useState<string>("all")
   const [filterPaymentMethod, setFilterPaymentMethod] = useState<string>("all")
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   
   // Form state
   const [date, setDate] = useState("")
@@ -50,35 +59,42 @@ export default function ExpenseManagement() {
 
   // Load data
   useEffect(() => {
+    if (!session) return
+    
     const fetchData = async () => {
       try {
-        // In a real app, this would come from API calls
-        // Mock data for demonstration
-        const mockExpenses: Expense[] = [
-          { id: 1, date: "2023-06-15", amount: 1200, vendor: "Office Supply Co", categoryId: 1, paymentMethod: "Credit Card", description: "Office supplies", receiptPath: "" },
-          { id: 2, date: "2023-06-12", amount: 800, vendor: "Software Inc", categoryId: 2, paymentMethod: "Bank Transfer", description: "Software subscription", receiptPath: "" },
-          { id: 3, date: "2023-06-10", amount: 5000, vendor: "Marketing Agency", categoryId: 3, paymentMethod: "Bank Transfer", description: "Marketing campaign", receiptPath: "" },
-        ]
+        setLoading(true)
+        setError(null)
         
-        const mockCategories: ExpenseCategory[] = [
-          { id: 1, name: "Office Supplies" },
-          { id: 2, name: "Software" },
-          { id: 3, name: "Marketing" },
-          { id: 4, name: "Travel" },
-          { id: 5, name: "Salaries" },
-        ]
+        // Fetch expenses
+        const expensesResponse = await fetch("/api/expense")
+        const expensesData = await expensesResponse.json()
         
-        setExpenses(mockExpenses)
-        setCategories(mockCategories)
+        if (!expensesResponse.ok) {
+          throw new Error(expensesData.error || "Failed to fetch expenses")
+        }
+        
+        setExpenses(expensesData)
+        
+        // Fetch categories
+        const categoriesResponse = await fetch("/api/categories?type=expense")
+        const categoriesData = await categoriesResponse.json()
+        
+        if (!categoriesResponse.ok) {
+          throw new Error(categoriesData.error || "Failed to fetch categories")
+        }
+        
+        setCategories(categoriesData)
       } catch (error) {
-        console.error("Error fetching expense data:", error)
+        console.error("Error fetching data:", error)
+        setError(error instanceof Error ? error.message : "An unknown error occurred")
       } finally {
         setLoading(false)
       }
     }
     
     fetchData()
-  }, [])
+  }, [session])
 
   const filteredExpenses = expenses.filter(expense => {
     const matchesSearch = expense.vendor.toLowerCase().includes(searchTerm.toLowerCase()) || 
@@ -102,13 +118,13 @@ export default function ExpenseManagement() {
   const handleOpenDialog = (expense?: Expense) => {
     if (expense) {
       setCurrentExpense(expense)
-      setDate(expense.date)
+      setDate(new Date(expense.date).toISOString().split('T')[0])
       setAmount(expense.amount.toString())
       setVendor(expense.vendor)
       setCategoryId(expense.categoryId.toString())
       setPaymentMethod(expense.paymentMethod)
-      setDescription(expense.description)
-      setReceiptPath(expense.receiptPath)
+      setDescription(expense.description || "")
+      setReceiptPath(expense.receiptPath || "")
     } else {
       resetForm()
     }
@@ -126,41 +142,83 @@ export default function ExpenseManagement() {
     try {
       if (currentExpense) {
         // Update existing expense
+        const response = await fetch(`/api/expense`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            id: currentExpense.id,
+            date,
+            amount: parseFloat(amount),
+            vendor,
+            categoryId: parseInt(categoryId),
+            paymentMethod,
+            description,
+            receiptPath
+          }),
+        })
+        
+        const data = await response.json()
+        
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to update expense")
+        }
+        
         setExpenses(expenses.map(expense => 
-          expense.id === currentExpense.id ? { 
-            ...expense, 
-            date, 
-            amount: parseFloat(amount), 
-            vendor, 
-            categoryId: parseInt(categoryId), 
-            paymentMethod, 
-            description, 
-            receiptPath 
-          } : expense
+          expense.id === currentExpense.id ? data : expense
         ))
       } else {
         // Create new expense
-        const newExpense: Expense = {
-          id: expenses.length + 1,
-          date,
-          amount: parseFloat(amount),
-          vendor,
-          categoryId: parseInt(categoryId),
-          paymentMethod,
-          description,
-          receiptPath
+        const response = await fetch(`/api/expense`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            date,
+            amount: parseFloat(amount),
+            vendor,
+            categoryId: parseInt(categoryId),
+            paymentMethod,
+            description,
+            receiptPath
+          }),
+        })
+        
+        const data = await response.json()
+        
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to create expense")
         }
-        setExpenses([...expenses, newExpense])
+        
+        setExpenses([...expenses, data])
       }
       
       handleCloseDialog()
     } catch (error) {
       console.error("Error saving expense:", error)
+      setError(error instanceof Error ? error.message : "Failed to save expense")
     }
   }
 
-  const handleDelete = (id: number) => {
-    setExpenses(expenses.filter(expense => expense.id !== id))
+  const handleDelete = async (id: number) => {
+    try {
+      const response = await fetch(`/api/expense?id=${id}`, {
+        method: "DELETE",
+      })
+      
+      const data = await response.json()
+      
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to delete expense")
+      }
+      
+      setExpenses(expenses.filter(expense => expense.id !== id))
+    } catch (error) {
+      console.error("Error deleting expense:", error)
+      setError(error instanceof Error ? error.message : "Failed to delete expense")
+    }
   }
 
   if (loading) {
@@ -169,6 +227,17 @@ export default function ExpenseManagement() {
         <div className="text-center">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto"></div>
           <p className="mt-2 text-muted-foreground">Loading expense records...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <p className="text-red-500 mb-4">Error: {error}</p>
+          <Button onClick={() => window.location.reload()}>Retry</Button>
         </div>
       </div>
     )
@@ -387,7 +456,7 @@ export default function ExpenseManagement() {
                     <TableCell>{expense.vendor}</TableCell>
                     <TableCell>{category?.name || "Uncategorized"}</TableCell>
                     <TableCell>{expense.paymentMethod}</TableCell>
-                    <TableCell className="text-right font-medium">{formatCurrency(expense.amount)}</TableCell>
+                    <TableCell className="text-right font-medium">{formatCurrency(parseFloat(expense.amount))}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
                         <Button

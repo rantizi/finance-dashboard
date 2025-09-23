@@ -12,6 +12,7 @@ import { IconPlus, IconEdit, IconTrash, IconCalendar, IconCurrencyDollar, IconCa
 import { format } from "date-fns"
 import { formatCurrency } from "@/lib/finance"
 import { exportToCSV } from "@/lib/export"
+import { useSession } from "@/lib/auth-client"
 
 interface Investment {
   id: number
@@ -21,14 +22,27 @@ interface Investment {
   quantity: number
   purchasePrice: number
   currentPrice: number
+  userId: string
+  createdAt: string
+  updatedAt: string
+  performance?: {
+    costBasis: number
+    currentValue: number
+    gainLoss: number
+    gainLossPercent: number
+  }
 }
 
 interface InvestmentType {
   id: number
   name: string
+  description: string
+  createdAt: string
+  updatedAt: string
 }
 
 export default function InvestmentManagement() {
+  const { data: session } = useSession()
   const [investments, setInvestments] = useState<Investment[]>([])
   const [types, setTypes] = useState<InvestmentType[]>([])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
@@ -36,6 +50,7 @@ export default function InvestmentManagement() {
   const [searchTerm, setSearchTerm] = useState("")
   const [filterType, setFilterType] = useState<string>("all")
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   
   // Form state
   const [name, setName] = useState("")
@@ -47,35 +62,50 @@ export default function InvestmentManagement() {
 
   // Load data
   useEffect(() => {
+    if (!session) return
+    
     const fetchData = async () => {
       try {
-        // In a real app, this would come from API calls
-        // Mock data for demonstration
-        const mockInvestments: Investment[] = [
-          { id: 1, name: "Apple Inc", type: "Stock", purchaseDate: "2023-01-15", quantity: 10, purchasePrice: 150, currentPrice: 175 },
-          { id: 2, name: "Bitcoin", type: "Crypto", purchaseDate: "2022-11-10", quantity: 0.5, purchasePrice: 20000, currentPrice: 25000 },
-          { id: 3, name: "US Treasury Bond", type: "Bond", purchaseDate: "2021-05-20", quantity: 5, purchasePrice: 1000, currentPrice: 1050 },
-        ]
+        setLoading(true)
+        setError(null)
         
-        const mockTypes: InvestmentType[] = [
-          { id: 1, name: "Stock" },
-          { id: 2, name: "Bond" },
-          { id: 3, name: "Crypto" },
-          { id: 4, name: "Mutual Fund" },
-          { id: 5, name: "Real Estate" },
-        ]
+        // Fetch investments
+        const investmentsResponse = await fetch("/api/investment")
+        const investmentsData = await investmentsResponse.json()
         
-        setInvestments(mockInvestments)
-        setTypes(mockTypes)
+        if (!investmentsResponse.ok) {
+          throw new Error(investmentsData.error || "Failed to fetch investments")
+        }
+        
+        setInvestments(investmentsData)
+        
+        // Fetch types (we'll use a generic approach since there's no specific endpoint)
+        const typesResponse = await fetch("/api/categories?type=investment")
+        const typesData = await typesResponse.json()
+        
+        if (!typesResponse.ok) {
+          // Fallback to hardcoded types if API fails
+          const fallbackTypes: InvestmentType[] = [
+            { id: 1, name: "Stock", description: "", createdAt: "", updatedAt: "" },
+            { id: 2, name: "Bond", description: "", createdAt: "", updatedAt: "" },
+            { id: 3, name: "Crypto", description: "", createdAt: "", updatedAt: "" },
+            { id: 4, name: "Mutual Fund", description: "", createdAt: "", updatedAt: "" },
+            { id: 5, name: "Real Estate", description: "", createdAt: "", updatedAt: "" },
+          ]
+          setTypes(fallbackTypes)
+        } else {
+          setTypes(typesData)
+        }
       } catch (error) {
-        console.error("Error fetching investment data:", error)
+        console.error("Error fetching data:", error)
+        setError(error instanceof Error ? error.message : "An unknown error occurred")
       } finally {
         setLoading(false)
       }
     }
     
     fetchData()
-  }, [])
+  }, [session])
 
   const filteredInvestments = investments.filter(investment => {
     const matchesSearch = investment.name.toLowerCase().includes(searchTerm.toLowerCase())
@@ -83,12 +113,22 @@ export default function InvestmentManagement() {
     return matchesSearch && matchesType
   })
 
-  // Calculate investment performance
+  // Calculate investment performance (fallback if not provided by API)
   const calculatePerformance = (investment: Investment) => {
-    const costBasis = investment.quantity * investment.purchasePrice
-    const currentValue = investment.quantity * investment.currentPrice
+    // If performance is already calculated by the API, use it
+    if (investment.performance) {
+      return investment.performance
+    }
+    
+    // Otherwise calculate it manually
+    const quantity = typeof investment.quantity === 'string' ? parseFloat(investment.quantity) : investment.quantity
+    const purchasePrice = typeof investment.purchasePrice === 'string' ? parseFloat(investment.purchasePrice) : investment.purchasePrice
+    const currentPrice = typeof investment.currentPrice === 'string' ? parseFloat(investment.currentPrice) : investment.currentPrice
+    
+    const costBasis = quantity * purchasePrice
+    const currentValue = quantity * currentPrice
     const gainLoss = currentValue - costBasis
-    const gainLossPercent = (gainLoss / costBasis) * 100
+    const gainLossPercent = costBasis !== 0 ? (gainLoss / costBasis) * 100 : 0
     
     return {
       costBasis,
@@ -113,7 +153,7 @@ export default function InvestmentManagement() {
       setCurrentInvestment(investment)
       setName(investment.name)
       setType(investment.type)
-      setPurchaseDate(investment.purchaseDate)
+      setPurchaseDate(new Date(investment.purchaseDate).toISOString().split('T')[0])
       setQuantity(investment.quantity.toString())
       setPurchasePrice(investment.purchasePrice.toString())
       setCurrentPrice(investment.currentPrice.toString())
@@ -134,39 +174,81 @@ export default function InvestmentManagement() {
     try {
       if (currentInvestment) {
         // Update existing investment
-        setInvestments(investments.map(investment => 
-          investment.id === currentInvestment.id ? { 
-            ...investment, 
-            name, 
-            type, 
-            purchaseDate, 
-            quantity: parseFloat(quantity), 
-            purchasePrice: parseFloat(purchasePrice), 
+        const response = await fetch(`/api/investment`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            id: currentInvestment.id,
+            name,
+            type,
+            purchaseDate,
+            quantity: parseFloat(quantity),
+            purchasePrice: parseFloat(purchasePrice),
             currentPrice: parseFloat(currentPrice)
-          } : investment
+          }),
+        })
+        
+        const data = await response.json()
+        
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to update investment")
+        }
+        
+        setInvestments(investments.map(investment => 
+          investment.id === currentInvestment.id ? data : investment
         ))
       } else {
         // Create new investment
-        const newInvestment: Investment = {
-          id: investments.length + 1,
-          name,
-          type,
-          purchaseDate,
-          quantity: parseFloat(quantity),
-          purchasePrice: parseFloat(purchasePrice),
-          currentPrice: parseFloat(currentPrice)
+        const response = await fetch(`/api/investment`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            name,
+            type,
+            purchaseDate,
+            quantity: parseFloat(quantity),
+            purchasePrice: parseFloat(purchasePrice),
+            currentPrice: parseFloat(currentPrice)
+          }),
+        })
+        
+        const data = await response.json()
+        
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to create investment")
         }
-        setInvestments([...investments, newInvestment])
+        
+        setInvestments([...investments, data])
       }
       
       handleCloseDialog()
     } catch (error) {
       console.error("Error saving investment:", error)
+      setError(error instanceof Error ? error.message : "Failed to save investment")
     }
   }
 
-  const handleDelete = (id: number) => {
-    setInvestments(investments.filter(investment => investment.id !== id))
+  const handleDelete = async (id: number) => {
+    try {
+      const response = await fetch(`/api/investment?id=${id}`, {
+        method: "DELETE",
+      })
+      
+      const data = await response.json()
+      
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to delete investment")
+      }
+      
+      setInvestments(investments.filter(investment => investment.id !== id))
+    } catch (error) {
+      console.error("Error deleting investment:", error)
+      setError(error instanceof Error ? error.message : "Failed to delete investment")
+    }
   }
 
   if (loading) {
@@ -175,6 +257,17 @@ export default function InvestmentManagement() {
         <div className="text-center">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto"></div>
           <p className="mt-2 text-muted-foreground">Loading investments...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <p className="text-red-500 mb-4">Error: {error}</p>
+          <Button onClick={() => window.location.reload()}>Retry</Button>
         </div>
       </div>
     )
@@ -374,9 +467,9 @@ export default function InvestmentManagement() {
                     <TableCell className="font-medium">{investment.name}</TableCell>
                     <TableCell>{investment.type}</TableCell>
                     <TableCell>{format(new Date(investment.purchaseDate), "MMM dd, yyyy")}</TableCell>
-                    <TableCell className="text-right">{investment.quantity}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(investment.purchasePrice)}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(investment.currentPrice)}</TableCell>
+                    <TableCell className="text-right">{parseFloat(investment.quantity.toFixed(4))}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(parseFloat(investment.purchasePrice))}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(parseFloat(investment.currentPrice))}</TableCell>
                     <TableCell className="text-right">{formatCurrency(performance.costBasis)}</TableCell>
                     <TableCell className="text-right">{formatCurrency(performance.currentValue)}</TableCell>
                     <TableCell className={`text-right font-medium ${performance.gainLoss >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>

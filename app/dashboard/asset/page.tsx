@@ -12,6 +12,7 @@ import { IconPlus, IconEdit, IconTrash, IconCalendar, IconCurrencyDollar, IconCa
 import { format } from "date-fns"
 import { formatCurrency } from "@/lib/finance"
 import { exportToCSV } from "@/lib/export"
+import { useSession } from "@/lib/auth-client"
 
 interface Asset {
   id: number
@@ -22,14 +23,21 @@ interface Asset {
   purchaseCost: number
   currentValue: number
   depreciationRate: number
+  userId: string
+  createdAt: string
+  updatedAt: string
 }
 
 interface AssetCategory {
   id: number
   name: string
+  description: string
+  createdAt: string
+  updatedAt: string
 }
 
 export default function AssetManagement() {
+  const { data: session } = useSession()
   const [assets, setAssets] = useState<Asset[]>([])
   const [categories, setCategories] = useState<AssetCategory[]>([])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
@@ -37,6 +45,7 @@ export default function AssetManagement() {
   const [searchTerm, setSearchTerm] = useState("")
   const [filterCategory, setFilterCategory] = useState<string>("all")
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   
   // Form state
   const [name, setName] = useState("")
@@ -49,34 +58,42 @@ export default function AssetManagement() {
 
   // Load data
   useEffect(() => {
+    if (!session) return
+    
     const fetchData = async () => {
       try {
-        // In a real app, this would come from API calls
-        // Mock data for demonstration
-        const mockAssets: Asset[] = [
-          { id: 1, name: "Company Laptop", description: "MacBook Pro for development", categoryId: 1, purchaseDate: "2023-01-15", purchaseCost: 2500, currentValue: 2200, depreciationRate: 12 },
-          { id: 2, name: "Office Desk", description: "Standing desk for office", categoryId: 2, purchaseDate: "2022-11-10", purchaseCost: 800, currentValue: 650, depreciationRate: 10 },
-          { id: 3, name: "Company Vehicle", description: "Delivery van", categoryId: 3, purchaseDate: "2021-05-20", purchaseCost: 35000, currentValue: 28000, depreciationRate: 15 },
-        ]
+        setLoading(true)
+        setError(null)
         
-        const mockCategories: AssetCategory[] = [
-          { id: 1, name: "Equipment" },
-          { id: 2, name: "Furniture" },
-          { id: 3, name: "Vehicle" },
-          { id: 4, name: "Property" },
-        ]
+        // Fetch assets
+        const assetsResponse = await fetch("/api/asset")
+        const assetsData = await assetsResponse.json()
         
-        setAssets(mockAssets)
-        setCategories(mockCategories)
+        if (!assetsResponse.ok) {
+          throw new Error(assetsData.error || "Failed to fetch assets")
+        }
+        
+        setAssets(assetsData)
+        
+        // Fetch categories
+        const categoriesResponse = await fetch("/api/categories?type=asset")
+        const categoriesData = await categoriesResponse.json()
+        
+        if (!categoriesResponse.ok) {
+          throw new Error(categoriesData.error || "Failed to fetch categories")
+        }
+        
+        setCategories(categoriesData)
       } catch (error) {
-        console.error("Error fetching asset data:", error)
+        console.error("Error fetching data:", error)
+        setError(error instanceof Error ? error.message : "An unknown error occurred")
       } finally {
         setLoading(false)
       }
     }
     
     fetchData()
-  }, [])
+  }, [session])
 
   const filteredAssets = assets.filter(asset => {
     const matchesSearch = asset.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
@@ -100,9 +117,9 @@ export default function AssetManagement() {
     if (asset) {
       setCurrentAsset(asset)
       setName(asset.name)
-      setDescription(asset.description)
+      setDescription(asset.description || "")
       setCategoryId(asset.categoryId.toString())
-      setPurchaseDate(asset.purchaseDate)
+      setPurchaseDate(new Date(asset.purchaseDate).toISOString().split('T')[0])
       setPurchaseCost(asset.purchaseCost.toString())
       setCurrentValue(asset.currentValue.toString())
       setDepreciationRate(asset.depreciationRate.toString())
@@ -123,41 +140,83 @@ export default function AssetManagement() {
     try {
       if (currentAsset) {
         // Update existing asset
-        setAssets(assets.map(asset => 
-          asset.id === currentAsset.id ? { 
-            ...asset, 
-            name, 
-            description, 
-            categoryId: parseInt(categoryId), 
-            purchaseDate, 
-            purchaseCost: parseFloat(purchaseCost), 
-            currentValue: parseFloat(currentValue), 
+        const response = await fetch(`/api/asset`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            id: currentAsset.id,
+            name,
+            description,
+            categoryId: parseInt(categoryId),
+            purchaseDate,
+            purchaseCost: parseFloat(purchaseCost),
+            currentValue: parseFloat(currentValue),
             depreciationRate: parseFloat(depreciationRate)
-          } : asset
+          }),
+        })
+        
+        const data = await response.json()
+        
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to update asset")
+        }
+        
+        setAssets(assets.map(asset => 
+          asset.id === currentAsset.id ? data : asset
         ))
       } else {
         // Create new asset
-        const newAsset: Asset = {
-          id: assets.length + 1,
-          name,
-          description,
-          categoryId: parseInt(categoryId),
-          purchaseDate,
-          purchaseCost: parseFloat(purchaseCost),
-          currentValue: parseFloat(currentValue),
-          depreciationRate: parseFloat(depreciationRate)
+        const response = await fetch(`/api/asset`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            name,
+            description,
+            categoryId: parseInt(categoryId),
+            purchaseDate,
+            purchaseCost: parseFloat(purchaseCost),
+            currentValue: parseFloat(currentValue),
+            depreciationRate: parseFloat(depreciationRate)
+          }),
+        })
+        
+        const data = await response.json()
+        
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to create asset")
         }
-        setAssets([...assets, newAsset])
+        
+        setAssets([...assets, data])
       }
       
       handleCloseDialog()
     } catch (error) {
       console.error("Error saving asset:", error)
+      setError(error instanceof Error ? error.message : "Failed to save asset")
     }
   }
 
-  const handleDelete = (id: number) => {
-    setAssets(assets.filter(asset => asset.id !== id))
+  const handleDelete = async (id: number) => {
+    try {
+      const response = await fetch(`/api/asset?id=${id}`, {
+        method: "DELETE",
+      })
+      
+      const data = await response.json()
+      
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to delete asset")
+      }
+      
+      setAssets(assets.filter(asset => asset.id !== id))
+    } catch (error) {
+      console.error("Error deleting asset:", error)
+      setError(error instanceof Error ? error.message : "Failed to delete asset")
+    }
   }
 
   if (loading) {
@@ -166,6 +225,17 @@ export default function AssetManagement() {
         <div className="text-center">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto"></div>
           <p className="mt-2 text-muted-foreground">Loading assets...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <p className="text-red-500 mb-4">Error: {error}</p>
+          <Button onClick={() => window.location.reload()}>Retry</Button>
         </div>
       </div>
     )
@@ -375,8 +445,8 @@ export default function AssetManagement() {
                     <TableCell className="font-medium">{asset.name}</TableCell>
                     <TableCell>{category?.name || "Uncategorized"}</TableCell>
                     <TableCell>{format(new Date(asset.purchaseDate), "MMM dd, yyyy")}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(asset.purchaseCost)}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(asset.currentValue)}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(parseFloat(asset.purchaseCost))}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(parseFloat(asset.currentValue))}</TableCell>
                     <TableCell className="text-right">{asset.depreciationRate}%</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">

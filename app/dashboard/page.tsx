@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { IconPlus, IconTrendingUp, IconTrendingDown, IconPigMoney, IconBuildingBank } from "@tabler/icons-react"
 import { formatCurrency } from "@/lib/finance"
+import { useSession } from "@/lib/auth-client"
 
 interface SummaryData {
   totalIncome: number
@@ -28,6 +29,7 @@ interface Transaction {
 }
 
 export default function DashboardPage() {
+  const { data: session } = useSession()
   const [summaryData, setSummaryData] = useState<SummaryData>({
     totalIncome: 0,
     totalExpenses: 0,
@@ -41,33 +43,29 @@ export default function DashboardPage() {
   const [incomeVsExpensesData, setIncomeVsExpensesData] = useState<{name: string, value: number}[]>([])
   const [expenseByCategoryData, setExpenseByCategoryData] = useState<{name: string, value: number}[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (!session) return
+    
     const fetchData = async () => {
       try {
-        // In a real implementation, we would fetch from our API
-        // For now, we'll use mock data
+        setLoading(true)
+        setError(null)
         
-        // Mock summary data
-        setSummaryData({
-          totalIncome: 12500,
-          totalExpenses: 8500,
-          netProfit: 4000,
-          totalAssets: 50000,
-          totalInvestments: 25000,
-          investmentGainLoss: 2500,
-        })
+        // Fetch dashboard summary data
+        const dashboardResponse = await fetch("/api/dashboard")
+        const dashboardData = await dashboardResponse.json()
         
-        // Mock recent transactions
-        setRecentTransactions([
-          { id: 1, date: "2023-06-15", amount: 2500, description: "Client Payment", type: "income", category: "Service Revenue" },
-          { id: 2, date: "2023-06-14", amount: 1200, description: "Office Supplies", type: "expense", category: "Office" },
-          { id: 3, date: "2023-06-12", amount: 5000, description: "Product Sales", type: "income", category: "Sales" },
-          { id: 4, date: "2023-06-10", amount: 800, description: "Software Subscription", type: "expense", category: "Software" },
-          { id: 5, date: "2023-06-08", amount: 3000, description: "Consulting Fee", type: "income", category: "Service" },
-        ])
+        if (!dashboardResponse.ok) {
+          throw new Error(dashboardData.error || "Failed to fetch dashboard data")
+        }
         
-        // Mock chart data
+        setSummaryData(dashboardData.summary)
+        setRecentTransactions(dashboardData.recentTransactions)
+        
+        // For now, we'll use mock data for charts
+        // In a real implementation, we would fetch this from the API
         setIncomeVsExpensesData([
           { name: "Jan", value: 12000 },
           { name: "Feb", value: 15000 },
@@ -86,13 +84,36 @@ export default function DashboardPage() {
         ])
       } catch (error) {
         console.error("Error fetching dashboard data:", error)
+        setError(error instanceof Error ? error.message : "An unknown error occurred")
       } finally {
         setLoading(false)
       }
     }
     
     fetchData()
-  }, [])
+  }, [session])
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto"></div>
+          <p className="mt-2 text-muted-foreground">Loading dashboard...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <p className="text-red-500 mb-4">Error: {error}</p>
+          <Button onClick={() => window.location.reload()}>Retry</Button>
+        </div>
+      </div>
+    )
+  }
 
   if (loading) {
     return (
